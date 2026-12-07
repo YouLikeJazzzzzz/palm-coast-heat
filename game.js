@@ -641,7 +641,7 @@ const MS=3;const mm=document.createElement('canvas');mm.width=W*MS;mm.height=H*M
 // =====================================================================
 //  PALM COAST HEAT: COPS & ROBBERS  (multiplayer, host-run over WebRTC)
 // =====================================================================
-const VERSION='2.0';
+const VERSION='2.1';
 const FPS=60;
 // ---------------- tuning ----------------
 const TUNE={
