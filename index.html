@@ -84,6 +84,7 @@ button.on{outline:3px solid #fff;outline-offset:2px}
 #secretPanel input{width:130px;padding:6px 8px;font-size:13px;text-transform:uppercase;letter-spacing:.15em;border-width:1px;background:#140832}
 #secretPanel button{padding:6px 10px;font-size:12px;box-shadow:none;background:#3a2466;color:#cbb7ee}
 #secretMsg{width:100%;text-align:right;font-weight:700;font-size:12px;min-height:14px}
+.mapname{text-align:center;font-family:Bungee,sans-serif;color:#ffd166;font-size:14px;margin-top:12px;letter-spacing:.05em}
 </style>
 </head>
 <body>
@@ -101,6 +102,7 @@ button.on{outline:3px solid #fff;outline-offset:2px}
     <div class="row" style="margin-top:14px"><button id="soloBtn" class="ghost">Practice solo vs AI cops</button></div>
     <div id="menuMsg" class="msg"></div>
     <div class="rules">
+      Five maps: <b>Port Solara</b>, <b>Altstadt</b>, <b>Frostpine</b>, <b>Dust Springs</b> and <b>Timberline</b>. The host picks one in the lobby.<br>
       <b>Robbers</b> grab money bags around the city and drive them to the green <b>drop-off zone</b>. Hit the money goal before time runs out to win.<br>
       <b>Cops</b> stay close to a robber for about a second to cuff them. Cuffed robbers lose their bag and go to jail, unless a teammate drives into the jail and breaks them out.<br>
       Every car has <b>boost</b> (Shift, or the BOOST button on phones). Drive through <b>? crates</b> for power-ups (E to use). Cops have a <b>ram cage</b> that sends traffic flying. Build your ride in the lobby garage: some body + wheels + kit combos are <b>tuned</b> for bonus stats. WASD or arrows to drive, Space to drift, N for the city map, Tab for scores.
@@ -132,7 +134,9 @@ button.on{outline:3px solid #fff;outline-offset:2px}
       <div id="gStats" class="gstats"></div>
       <div id="gDesc" class="gdesc"></div>
     </div>
+    <div id="mapName" class="mapname"></div>
     <div id="hostOpts">
+      <div><label for="mapSel">Map</label><select id="mapSel"></select></div>
       <div class="row">
         <div><label for="lenSel">Match length</label><select id="lenSel"><option value="240">4 minutes</option><option value="360">6 minutes</option><option value="600">10 minutes</option></select></div>
         <div><label for="botSel">AI cops</label><select id="botSel"><option value="0">None</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></div>
@@ -157,7 +161,8 @@ button.on{outline:3px solid #fff;outline-offset:2px}
   </div>
 </div>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>/* Optional: your own Cloudflare relay (see relay/README.md). Leave empty to use the public relays. */
+window.PCH_RELAY=window.PCH_RELAY||"";</script>
 <script src="game.js"></script>
 </body>
 </html>
