@@ -1,0 +1,61 @@
+# Palm Coast Heat: Cops & Robbers
+
+An online top-down cops-and-robbers driving game set in Port Solara, a neon beach city. It runs in the browser and is hosted for free on GitHub Pages.
+
+## How to play
+
+1. Open the game, type a name and press **Host a game**. You get a 5-letter room code.
+2. Send friends the code, or press **Copy invite link** and send that.
+3. Everyone picks **Cops** or **Robbers**. Teams can't be more than one player apart.
+4. The host picks a match length and how many AI cops to add, then presses **Start match**.
+
+**Robbers** grab money bags around the city (the yellow `$` on the map) and drive them to the green **drop-off zone**. Reach the money goal before time runs out to win. Bags further from the drop-off are worth more. The drop-off moves every 2 minutes.
+
+**Cops** stay within a car's length of a robber for about a second to cuff them. A cuffed robber loses their bag and goes to jail for 20 seconds. Cops win if time runs out.
+
+**Jailbreak:** a free robber who drives into the blue jail circle frees everyone inside.
+
+**Practice solo** puts you against AI cops with no internet connection needed.
+
+### Controls
+
+| | Keyboard | Phone |
+|---|---|---|
+| Drive | WASD or arrows | drag on the left side |
+| Boost | Shift | BOOST |
+| Drift / handbrake | Space | DRIFT |
+| City map | N | MAP |
+| Scoreboard | hold Tab | TAB |
+| Horn / mute | H / M | |
+
+### Fairness rules
+
+- Robbers carrying a bag are 8% slower, refill boost more slowly, and show up on every cop's radar. Robbers without a bag only show up for cops nearby.
+- Cops refill boost a little faster.
+- Robbers get 4 seconds of spawn protection after a jailbreak or release. Serving your full sentence sends you back to the beach hideout, so nobody can be cuffed again as soon as they walk out of jail.
+- When cops are outnumbered, they cuff a little faster. When there are more cops than robbers, cuffing takes a little longer.
+- The money goal grows with the number of robbers ($4,000 + $2,500 per robber).
+- Bumping other players never damages anyone.
+
+## How the multiplayer works
+
+GitHub Pages can only host files, so there is no game server. Players connect browser-to-browser over WebRTC using [PeerJS](https://peerjs.com). PeerJS's free public broker introduces the browsers to each other, and after that the game data goes directly between players.
+
+- The **host's browser runs the match rules**: loot, arrests, jail, deliveries, timer and AI cops. If the host closes the tab, the match ends for everyone.
+- Each player drives their own car locally, so driving feels instant, and sends its position to the host 20 times a second. The host sends everyone a snapshot 15 times a second. That works out to about 5 KB/s per player.
+- Traffic and pedestrians are scenery that each player simulates separately, so two players won't see the same civilian cars.
+- Up to 12 players per room.
+
+**Known limits:** WebRTC can fail on some strict school or corporate networks, or behind some phone carriers' NAT, because there is no relay server. If a friend can't connect, try a different network or a phone hotspot. The free PeerJS broker can occasionally be slow or down. If rooms won't open, wait a minute and try again.
+
+## Files
+
+- `index.html`: menus, lobby and end screen
+- `game.js`: the whole game (city, driving, networking, match rules, rendering)
+- `.nojekyll`: tells GitHub Pages to serve the files as they are
+
+## Hosting it yourself
+
+1. Put these files at the top of a GitHub repo.
+2. Go to **Settings → Pages**, set **Source** to *Deploy from a branch*, choose `main` and `/ (root)`, and save.
+3. After a minute or two the game is live at `https://<your-username>.github.io/<repo-name>/`.
