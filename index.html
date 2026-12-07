@@ -56,6 +56,26 @@ button.on{outline:3px solid #fff;outline-offset:2px}
 #endTitle{font-family:Bungee,sans-serif;font-size:clamp(34px,8vw,60px);text-align:center;margin:0}
 #endSub{text-align:center;color:#ddd;margin:6px 0 0}
 .wait{text-align:center;color:#bba9d9;font-size:14px;margin-top:12px}
+#garage{margin-top:14px;background:rgba(255,255,255,.04);border:2px solid #3a2466;border-radius:12px;padding:10px 12px}
+.ghead{display:flex;justify-content:space-between;align-items:center;font-family:Bungee,sans-serif;font-size:15px;color:#7ff6ff}
+.ghead b{font-family:Inter,sans-serif;font-size:12px;color:#14002e;background:#ffd166;border-radius:8px;padding:2px 8px}
+.ghead b:empty{display:none}
+.gwrap{display:flex;gap:10px;align-items:center;margin-top:6px}
+#gPrev{width:120px;height:90px;flex:0 0 120px;background:radial-gradient(circle,#2a1450,#14062c);border-radius:10px}
+.gsel{flex:1;min-width:0}
+.gr{display:flex;align-items:center;gap:6px;margin:3px 0}
+.gbtn{flex:0 0 34px;padding:6px 0;font-size:13px;box-shadow:0 3px 0 #2b7f88}
+.gval{flex:1;text-align:center;min-width:0}
+.gval small{display:block;font-size:10px;color:#bba9d9;font-weight:700;letter-spacing:.08em}
+.gval span{font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.gcols{display:flex;gap:6px;justify-content:center;margin-top:5px;flex-wrap:wrap}
+.gcols i{width:20px;height:20px;border-radius:50%;cursor:pointer;border:2px solid rgba(255,255,255,.25);box-sizing:border-box}
+.gcols i.on{border:3px solid #fff}
+.gstats{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;margin-top:8px;font-size:11px;font-weight:700;color:#bba9d9;align-items:center}
+.gbar{height:8px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden}
+.gbar div{height:100%;border-radius:4px;background:linear-gradient(90deg,#7ff6ff,#ff4fa3)}
+.gdesc{font-size:12px;color:#d9cdf0;margin-top:6px;line-height:1.4}
+.gdesc em{color:#ffd166;font-style:normal}
 </style>
 </head>
 <body>
@@ -75,7 +95,7 @@ button.on{outline:3px solid #fff;outline-offset:2px}
     <div class="rules">
       <b>Robbers</b> grab money bags around the city and drive them to the green <b>drop-off zone</b>. Hit the money goal before time runs out to win.<br>
       <b>Cops</b> stay close to a robber for about a second to cuff them. Cuffed robbers lose their bag and go to jail, unless a teammate drives into the jail and breaks them out.<br>
-      Every car has <b>boost</b> (Shift, or the BOOST button on phones). WASD or arrows to drive, Space to drift, N for the city map, Tab for scores.
+      Every car has <b>boost</b> (Shift, or the BOOST button on phones). Drive through <b>? crates</b> for power-ups (E to use). Cops have a <b>ram cage</b> that sends traffic flying. Build your ride in the lobby garage: some body + wheels + kit combos are <b>tuned</b> for bonus stats. WASD or arrows to drive, Space to drift, N for the city map, Tab for scores.
     </div>
   </div>
 </div>
@@ -87,6 +107,20 @@ button.on{outline:3px solid #fff;outline-offset:2px}
     <div class="teams">
       <div class="team cop"><h3>COPS</h3><ul id="copList"></ul><button id="joinCop" class="blue">Be a cop</button></div>
       <div class="team rob"><h3>ROBBERS</h3><ul id="robList"></ul><button id="joinRob" class="pink">Be a robber</button></div>
+    </div>
+    <div id="garage">
+      <div class="ghead"><span id="gTitle">YOUR RIDE</span><b id="gCombo"></b></div>
+      <div class="gwrap">
+        <canvas id="gPrev" width="240" height="180"></canvas>
+        <div class="gsel">
+          <div class="gr"><button class="gbtn" data-g="b" data-d="-1">◀</button><div class="gval"><small>BODY</small><span id="gB"></span></div><button class="gbtn" data-g="b" data-d="1">▶</button></div>
+          <div class="gr"><button class="gbtn" data-g="w" data-d="-1">◀</button><div class="gval"><small>WHEELS</small><span id="gW"></span></div><button class="gbtn" data-g="w" data-d="1">▶</button></div>
+          <div class="gr"><button class="gbtn" data-g="k" data-d="-1">◀</button><div class="gval"><small>KIT</small><span id="gK"></span></div><button class="gbtn" data-g="k" data-d="1">▶</button></div>
+          <div id="gCols" class="gcols"></div>
+        </div>
+      </div>
+      <div id="gStats" class="gstats"></div>
+      <div id="gDesc" class="gdesc"></div>
     </div>
     <div id="hostOpts">
       <div class="row">

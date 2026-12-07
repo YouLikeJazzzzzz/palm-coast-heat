@@ -17,6 +17,40 @@ An online top-down cops-and-robbers driving game set in Port Solara, a neon beac
 
 **Practice solo** puts you against AI cops with no internet connection needed.
 
+### The city
+
+Port Solara is no longer a perfect grid. Some streets are pedestrian plazas, so you get T-junctions and L-bends, and a few crossings have roundabout islands. Points of interest: **Ocean Drive** (a winding road down Saltwater Beach, which is crowded with people and umbrellas), two **piers**, the **lighthouse**, **Fountain Plaza** downtown, **Solara Stadium**, the **marina**, and four **gas stations**. Park at a gas station to refill boost fast.
+
+Sand and grass slow you down (about 28% and 18%) unless you run offroad or monster tires. Each park has a curvy road through it.
+
+### Garage (pick your ride in the lobby)
+
+Choose a **body**, **wheels**, a **kit** and a color. Every body has the same stat budget, so it's a trade-off: speed, accel, handling, weight and boost tank. Weight matters in crashes: heavy cars shove light ones and are hard to knock around.
+
+| | Bodies |
+|---|---|
+| Robbers | Marlin GT (fast), Vesper Coupe (nimble), Tortuga Van (heavy), Gator Pickup (steady), Zip Moped (tiny and twitchy) |
+| Cops | Interceptor (all-round), Bruiser SUV (rams harder), Hornet Bike (quick, light), Hammer Armored (slow tank, huge boost) |
+
+Wheels: Street, Slicks (fast on asphalt, terrible off it), Offroad, Drift, Monster. Kits: Nitro Tank, Turbo, Ram Plate, Spoiler, Light Frame.
+
+Some exact combos are **tuned** and get bonus stats, for example Marlin GT + Slicks + Turbo (*Street King*), Zip Moped + Drift + Light Frame (*Alley Cat*), Bruiser SUV + Offroad + Ram Plate (*Bulldozer*). The garage shows the tuned combo for whichever body you pick.
+
+### Cops' ram cage
+
+Every cop car has a push bar. Drive into traffic and the cars get launched into the air and land as wrecks, while the cop keeps its speed. Hitting a robber shoves them sideways (lighter robbers fly further). Traffic pulls onto the sidewalk and stops when a cop gets close.
+
+### Power-ups
+
+Drive through a **?** crate to get one item. Press **E** (or **ITEM** on phones) to use it.
+
+| Robbers | Cops |
+|---|---|
+| Oil slick: dropped behind you, cops spin out | Spike strip: dropped behind you, robbers get flat tires |
+| Smoke: hides you from cop radar and AI cops | EMP: robbers near you slow down and lose their boost |
+| Ghost: can't be cuffed for 3.5 s | Radar: every robber shows on the map for 6 s |
+| Nitro: huge boost | Nitro: huge boost |
+
 ### Controls
 
 | | Keyboard | Phone |
@@ -24,6 +58,7 @@ An online top-down cops-and-robbers driving game set in Port Solara, a neon beac
 | Drive | WASD or arrows | drag on the left side |
 | Boost | Shift | BOOST |
 | Drift / handbrake | Space | DRIFT |
+| Use power-up | E or Q | ITEM |
 | City map | N | MAP |
 | Scoreboard | hold Tab | TAB |
 | Horn / mute | H / M | |
@@ -36,6 +71,7 @@ An online top-down cops-and-robbers driving game set in Port Solara, a neon beac
 - When cops are outnumbered, they cuff a little faster. When there are more cops than robbers, cuffing takes a little longer.
 - The money goal grows with the number of robbers ($4,000 + $2,500 per robber).
 - Bumping other players never damages anyone.
+- Everyone in a room must run the same version. If someone gets "out of date", they hard-refresh (Ctrl+Shift+R, or Cmd+Shift+R on Mac).
 
 ## How the multiplayer works
 
