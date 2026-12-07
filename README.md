@@ -100,6 +100,10 @@ GitHub Pages can only host files, so there is no game server. Players connect in
 
 **Known limits:** both the PeerJS service and the public MQTT relays are free shared services with no guarantee of uptime, so a room can occasionally fail to open. Wait a minute and try again. The relay adds some delay (usually 50 to 200 ms). The relay servers are public, so anyone who knows a room code could in theory send messages into that room. That's fine for playing with friends, but don't use it for anything private.
 
+## itch.io
+
+The same two files (`index.html` and `game.js`) zipped together work as an itch.io HTML game. Players on itch.io and on GitHub Pages can join each other's rooms as long as both are on the same version. Inside itch.io's frame the invite button copies the room code instead of a link.
+
 ## Files
 
 - `index.html`: menus, lobby and end screen

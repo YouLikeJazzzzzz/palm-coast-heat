@@ -641,7 +641,7 @@ const MS=3;const mm=document.createElement('canvas');mm.width=W*MS;mm.height=H*M
 // =====================================================================
 //  PALM COAST HEAT: COPS & ROBBERS  (multiplayer, host-run over WebRTC)
 // =====================================================================
-const VERSION='2.1';
+const VERSION='2.2';
 const FPS=60;
 // ---------------- tuning ----------------
 const TUNE={
@@ -841,7 +841,7 @@ function leaveNet(){
   try{if(NET.hostConn&&NET.hostConn.relay)NET.hostConn.close()}catch(e){}
   for(const[,c]of NET.relayConns)try{c.close()}catch(e){}
   NET.relayConns.clear();const cl=NET.relayClis;NET.relayClis=null;setTimeout(()=>endClients(cl),300);
-  clearTimeout(NET.directTimer);NET.via='direct';NET.joinDone=false;NET.directOpen=false;NET.relayTried=false;NET.relayFailed=false;NET.relayReady=false;NET.hostWaiting=false;
+  clearTimeout(NET.directTimer);NET.via='direct';NET.joinDone=false;NET.directOpen=false;NET.relayTried=false;NET.relayFailed=false;NET.relayReady=false;NET.hostWaiting=false;NET.helloSent=false;NET.pendingDirect=null;NET.tok=null;
   try{if(NET.peer)NET.peer.destroy()}catch(e){}NET.peer=null;NET.conns.clear();NET.uconns.clear();NET.hostConn=null;NET.hostU=null;NET.isHost=false;NET.offline=false;NET.ping=0;NET.hostOff=clockSync();NET.snapTs=0;clearTimeout(NET.joinTimer)}
 
 function hostRoom(offline){
@@ -881,33 +881,43 @@ function joinRoom(code){
   leaveNet();code=code.trim().toUpperCase();if(!/^[A-Z0-9]{5}$/.test(code)){menuError('Room codes are 5 letters/numbers.');return}
   if(!netAvailable()&&!relayAvailable()){menuError('Could not load the multiplayer libraries. Check your connection and reload.');return}
   NET.code=code;NET.joinDone=false;menuStatus('Connecting to room '+code+'…');
-  const fallback=()=>{
-    if(NET.joinDone||NET.relayTried||NET.directOpen)return;NET.relayTried=true;
-    const p=NET.peer;NET.peer=null;NET.hostConn=null;NET.hostU=null;try{if(p)p.destroy()}catch(e){}
-    relayJoin(code);
-  };
-  NET.directTimer=setTimeout(fallback,6000);
+  // Direct (lowest lag) and relay race each other. If the relay wins, we keep trying direct in the background
+  // and quietly move over when it opens.
+  const startRelay=()=>{if(NET.joinDone||NET.relayTried||NET.directOpen)return;NET.relayTried=true;relayJoin(code)};
+  NET.directTimer=setTimeout(startRelay,2500);
   NET.joinTimer=setTimeout(()=>{if(mode==='menu'&&!NET.joinDone){
     const cl=NET.relayClis||[];const up=cl.filter(c=>c.connected).length;
     const why=!NET.relayTried?'':cl.length===0?' (relay not available in this browser)':up===0?' (this network blocked all relay servers)':' (reached '+up+' relay server'+(up>1?'s':'')+', but no host answered)';
     menuError('Could not reach room '+code+why+'. Check the code is right and the host is still in the lobby.');leaveNet()}},24000);
-  if(!netAvailable()){fallback();return}
-  const peer=new Peer({debug:1,config:ICE});NET.peer=peer;
-  peer.on('open',()=>{
-    if(NET.peer!==peer)return;
-    const conn=peer.connect(PREFIX+code,{reliable:true,serialization:'json'});NET.hostConn=conn;
-    conn.on('open',()=>{if(NET.peer!==peer)return;NET.directOpen=true;NET.via='direct';sendHost({t:'hello',name:me.name,team:me.team,v:VERSION,kits:me.kits});NET.lastHostMsg=nowS();
-      // second, unreliable channel for positions
-      try{const u=peer.connect(PREFIX+code,{reliable:false,serialization:'json',metadata:{ch:'u'}});NET.hostU=u;u.on('data',d=>clientRecv(d));u.on('error',()=>{});u.on('close',()=>{if(NET.hostU===u)NET.hostU=null})}catch(e){}
-    });
-    conn.on('data',d=>{if(NET.peer===peer)clientRecv(d)});
-    conn.on('close',()=>{if(NET.peer===peer&&mode!=='menu'){toMenu('The host left the game.')}});
+  if(!netAvailable()){startRelay();return}
+  const peer=new Peer({debug:1,config:ICE});NET.peer=peer;let tries=0;
+  const dial=()=>{
+    if(NET.peer!==peer||NET.via==='direct'&&NET.joinDone)return;tries++;
+    const conn=peer.connect(PREFIX+code,{reliable:true,serialization:'json'});
+    conn.on('open',()=>{if(NET.peer!==peer)return;NET.directOpen=true;
+      if(!NET.helloSent){NET.hostConn=conn;NET.via='direct';NET.helloSent=true;endClients(NET.relayClis);NET.relayClis=null;
+        sendHost({t:'hello',name:me.name,team:me.team,v:VERSION,kits:me.kits});NET.lastHostMsg=nowS();openFast(peer,code)}
+      else{NET.pendingDirect=conn;tryUpgrade()}});
+    conn.on('data',d=>{if(NET.peer===peer&&NET.hostConn===conn)clientRecv(d)});
+    conn.on('close',()=>{if(NET.peer===peer&&NET.hostConn===conn&&mode!=='menu')toMenu('The host left the game.');if(NET.pendingDirect===conn)NET.pendingDirect=null});
     conn.on('error',()=>{});
-  });
+    // still on the relay? try the direct link again a little later
+    setTimeout(()=>{if(NET.peer===peer&&NET.via==='relay'&&!NET.pendingDirect&&tries<4&&mode!=='menu')dial()},15000);
+  };
+  peer.on('open',()=>{if(NET.peer===peer)dial()});
   peer.on('error',e=>{if(NET.peer!==peer)return;
     // the room isn't on the direct-link service, or this network blocks it: try the relay straight away
-    if(mode==='menu'&&!NET.joinDone){clearTimeout(NET.directTimer);fallback()}
+    if(mode==='menu'&&!NET.joinDone){clearTimeout(NET.directTimer);startRelay()}
   });
+}
+function openFast(peer,code){try{const u=peer.connect(PREFIX+code,{reliable:false,serialization:'json',metadata:{ch:'u'}});NET.hostU=u;u.on('data',d=>{if(NET.hostConn&&!NET.hostConn.relay)clientRecv(d)});u.on('error',()=>{});u.on('close',()=>{if(NET.hostU===u)NET.hostU=null})}catch(e){}}
+// we joined through the relay, and now a direct link opened: hand the player over to it
+function tryUpgrade(){
+  const d=NET.pendingDirect;if(!d||!d.open||!NET.joinDone||!NET.hostConn||!NET.hostConn.relay||!NET.tok||!me.id)return;
+  NET.pendingDirect=null;try{d.send({t:'swap',id:me.id,tok:NET.tok,v:VERSION})}catch(e){return}
+  const old=NET.relayClis;NET.hostConn=d;NET.via='direct';NET.lastHostMsg=nowS();openFast(NET.peer,NET.code);
+  setTimeout(()=>{if(NET.hostConn===d){endClients(old);if(NET.relayClis===old)NET.relayClis=null}},3000);
+  say('Switched to a direct link: lower lag','#9fffbf');
 }
 
 // =====================================================================
@@ -916,9 +926,10 @@ function joinRoom(code){
 //  When that happens players talk through free public MQTT servers over secure WebSockets instead
 //  (ordinary web traffic that almost every network allows). The host listens on all of them.
 // =====================================================================
-const BROKERS=(typeof window!=='undefined'&&window.PCH_BROKERS)||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt'];
+const BROKERS=(typeof window!=='undefined'&&window.PCH_BROKERS)||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt','wss://test.mosquitto.org:8081/mqtt'];
 const ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'},
-  {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}],sdpSemantics:'unified-plan'};
+  {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'},
+  {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}],sdpSemantics:'unified-plan'};
 // Minimal MQTT 3.1.1 over WebSocket: connect, subscribe, publish (QoS 0), keepalive. About 100 lines instead of a 300 KB library.
 const TE=new TextEncoder(),TD=new TextDecoder();
 function mqStr(s){const b=TE.encode(s);const o=new Uint8Array(2+b.length);o[0]=b.length>>8;o[1]=b.length&255;o.set(b,2);return o}
@@ -989,6 +1000,8 @@ function hostRelayStart(){
     (c,topic,m)=>{
       if(topic!==base+'/h'||typeof m.f!=='string')return;
       const key='mq-'+m.f;let conn=NET.relayConns.get(key);
+      if(m.k==='pg'){try{c.publish(base+'/c/'+m.f,JSON.stringify({f:'H',k:'po',t:m.t}))}catch(e){}return}
+      if(m.k==='mv'){if(conn)conn.cli=c;return}
       if(m.k==='hi'){
         if(!conn){conn=new RelayConn(c,base+'/c/'+m.f,key,'H');conn.open=true;NET.relayConns.set(key,conn);
           conn.on('data',d=>hostRecv(conn,d));conn.on('close',()=>{NET.relayConns.delete(key);hostDrop(conn)})}
@@ -1003,22 +1016,35 @@ function hostRelayStart(){
 // player side
 function relayJoin(code){
   if(!relayAvailable()){NET.relayFailed=true;return}
-  const base=relayTopic(code),me_=rid();let won=null;
-  menuStatus('Direct link blocked. Connecting through the relay…');
+  const base=relayTopic(code),me_=rid();let won=null;const rtt=new Map();
+  menuStatus('Direct link is slow on this network. Connecting through the relay…');
+  const probe=c=>{const t=nowS();try{c.publish(base+'/h',JSON.stringify({f:me_,k:'pg',t}))}catch(e){}};
   NET.relayClis=relayClients((c)=>{
     c.subscribe(base+'/all');
     c.subscribe(base+'/c/'+me_,{},()=>{
-      const hi=()=>{if(won||NET.joinDone)return;try{c.publish(base+'/h',JSON.stringify({f:me_,k:'hi'}))}catch(e){}};
-      hi();const iv=setInterval(()=>{if(won||NET.joinDone||!NET.relayClis){clearInterval(iv);return}hi()},1500);
+      const hi=()=>{if(NET.directOpen&&!NET.helloSent)return;try{c.publish(base+'/h',JSON.stringify({f:me_,k:'hi'}))}catch(e){}};
+      hi();const iv=setInterval(()=>{if(won||NET.joinDone||!NET.relayClis||!NET.relayClis.includes(c)){clearInterval(iv);return}hi()},1500);
+      // measure every server that answers, a few times
+      let n=0;const pv=setInterval(()=>{if(!NET.relayClis||!NET.relayClis.includes(c)||n++>=6){clearInterval(pv);return}probe(c)},350);
     });
   },(c,topic,m)=>{
     if((topic!==base+'/c/'+me_&&topic!==base+'/all')||m.f!=='H')return;
+    if(m.k==='po'){const v=nowS()-(+m.t||0);if(v>=0&&v<5){const a=rtt.get(c)||[];a.push(v);rtt.set(c,a)}return}
     if(topic===base+'/all'&&won!==c)return;
     if(m.k==='ok'&&!won){
-      won=c;endClients(NET.relayClis.filter(x=>x!==c));NET.relayClis=[c];
-      const conn=new RelayConn(c,base+'/h','host',me_);conn.open=true;NET.hostConn=conn;NET.hostU=null;NET.via='relay';
-      conn.on('data',d=>clientRecv(d));conn.on('close',()=>{if(mode!=='menu')toMenu('The host left the game.')});
-      sendHost({t:'hello',name:me.name,team:me.team,v:VERSION,kits:me.kits});NET.lastHostMsg=nowS();return;
+      if(NET.directOpen&&NET.helloSent){endClients(NET.relayClis);NET.relayClis=null;return}  // direct already won
+      won=c;NET.relayC=c;
+      const conn=new RelayConn(c,base+'/h','host',me_);conn.open=true;NET.hostConn=conn;NET.hostU=null;NET.via='relay';NET.helloSent=true;
+      conn.on('data',d=>clientRecv(d));conn.on('close',()=>{if(mode!=='menu'&&NET.hostConn===conn)toMenu('The host left the game.')});
+      sendHost({t:'hello',name:me.name,team:me.team,v:VERSION,kits:me.kits});NET.lastHostMsg=nowS();
+      // after a few seconds, keep only the fastest relay server
+      setTimeout(()=>{
+        const med=a=>{if(!a||a.length<2)return 9;const s=[...a].sort((x,y)=>x-y);return s[s.length>>1]};
+        let best=won,bv=med(rtt.get(won));for(const x of NET.relayClis||[])if(x.connected&&med(rtt.get(x))<bv*0.8){best=x;bv=med(rtt.get(x))}
+        if(best!==won&&NET.hostConn===conn){try{best.publish(base+'/h',JSON.stringify({f:me_,k:'mv'}))}catch(e){}conn.cli=best;won=best;NET.relayC=best}
+        const keep=NET.hostConn===conn?[won]:[];endClients((NET.relayClis||[]).filter(x=>!keep.includes(x)));if(NET.relayClis)NET.relayClis=keep;
+      },3500);
+      return;
     }
     if(won!==c||!NET.hostConn||!NET.hostConn.relay)return;
     if(m.k==='bye'){NET.hostConn.open=false;NET.hostConn.emit('close');return}
@@ -1052,6 +1078,10 @@ function rebuildRoster(){
 function hostRecv(conn,d){
   if(!d||typeof d!=='object')return;
   let p=null;for(const[,c]of NET.conns)if(c.conn===conn)p=HS.players.get(c.id);
+  if(d.t==='swap'){ // a relay player found a direct link: move them over without dropping them
+    const q=HS.players.get(String(d.id));if(!q||q.tok!==d.tok||p)return;
+    for(const[k,c]of NET.conns)if(c.id===q.id){NET.conns.delete(k);if(c.conn.relay){c.conn.open=false;for(const[rk,rc]of NET.relayConns)if(rc===c.conn)NET.relayConns.delete(rk)}}
+    NET.conns.set(conn.peer,{id:q.id,conn});q.seen=nowS();q.via='direct';rebuildRoster();return}
   if(d.t==='hello'){
     if(p)return;
     if(d.v!==VERSION){try{conn.send({t:'old',v:VERSION})}catch(e){}setTimeout(()=>conn.close(),300);return}
@@ -1060,8 +1090,8 @@ function hostRecv(conn,d){
     const want=d.team==='cop'?'cop':'rob';
     const team=canJoinTeam(id,want)?want:(want==='cop'?'rob':'cop');
     const np={id,name:String(d.name||'Player').slice(0,14),team,kits:d.kits?{rob:kitClean(d.kits.rob,'rob'),cop:kitClean(d.kits.cop,'cop')}:null,x:0,y:0,a:0,s:0,b:0,loot:0,jailUntil:0,ghostUntil:0,dollars:0,arrests:0,busts:0,seen:nowS(),conn,buf:[]};
-    HS.players.set(id,np);NET.conns.set(conn.peer,{id,conn});
-    conn.send({t:'welcome',id,team,code:NET.code});
+    np.tok=rid()+rid();HS.players.set(id,np);NET.conns.set(conn.peer,{id,conn});
+    conn.send({t:'welcome',id,team,code:NET.code,tok:np.tok});
     say(np.name+' joined as '+(team==='cop'?'a cop':'a robber'),'#7ff6ff');
     if(HS.phase==='play'){const i=[...HS.players.values()].filter(q=>q.team===team).length;const sp=team==='cop'?copSpawn(i):robSpawn(i);conn.send({t:'start',spawn:sp,len:HS.settings.len});np.ghostUntil=HS.clock+TUNE.ghostT}
     rebuildRoster();return;
@@ -1210,7 +1240,7 @@ function hostTick(dt){
   else if(HS.time<=0)hostEnd('cop');
   // snapshot
   HS.lastTickAt=nowS();
-  HS.snapT-=dt;if(HS.snapT<=0){HS.snapT=4;HS.snapN=(HS.snapN||0)+1;const s=makeSnap();applySnap(s);if(!NET.offline)broadcastFast(s,HS.snapN%3!==0)} // direct: 15/s, relay: 10/s
+  HS.snapT-=dt;if(HS.snapT<=0){HS.snapT=4;HS.snapN=(HS.snapN||0)+1;const s=makeSnap();applySnap(s);if(!NET.offline)broadcastFast(s,true)} // 15 snapshots a second, direct and relay
 }
 function makeSnap(){
   const ps=[];
@@ -1267,7 +1297,7 @@ function clientRecv(d,local){
   if(!d||typeof d!=='object')return;
   if(!local)NET.lastHostMsg=nowS();
   if(d.t==='pong'){NET.ping=Math.round((nowS()-d.c)*1000);return}
-  if(d.t==='welcome'){clearTimeout(NET.joinTimer);clearTimeout(NET.directTimer);NET.joinDone=true;me.id=d.id;me.team=d.team;NET.code=d.code;enterLobby();return}
+  if(d.t==='welcome'){clearTimeout(NET.joinTimer);clearTimeout(NET.directTimer);NET.joinDone=true;me.id=d.id;me.team=d.team;NET.code=d.code;NET.tok=d.tok;enterLobby();if(NET.pendingDirect)tryUpgrade();return}
   if(d.t==='full'){menuError('That room is full (12 players).');leaveNet();return}
   if(d.t==='old'){menuError(String(d.v)>VERSION?'Your copy of the game is out of date. Hard refresh (Ctrl+Shift+R, or Cmd+Shift+R on Mac) and join again.':'The host is running an older version. Ask them to hard refresh and make a new room.');leaveNet();return}
   if(d.t==='note'){say(d.text,'#ffb3b3');return}
@@ -1403,7 +1433,7 @@ function update(dt){
       r.buf=p.buf;r.team=p.team;r.flags=(p.b?1:0)|(p.loot?2:0)|(p.ghostUntil>HS.clock?4:0)|(p.jailUntil>HS.clock?8:0);r.at=p.sync?srcNow(p.sync):t}
     for(const id of [...remote.keys()])if(!HS.players.has(id))remote.delete(id);
   }
-  const delay=NET.isHost?0.13:clamp((NET.gapAvg||0.07)*1.5+Math.min(0.15,(NET.gapMax||0.1)*0.5),0.1,0.3);
+  const delay=NET.isHost?0.12:clamp((NET.gapAvg||0.067)*1.35+Math.min(0.12,(NET.gapMax||0.1)*0.4),0.085,0.3);
   for(const[,r]of remote){const s=interp(r,NET.isHost?r.at-0.13:srcNow(NET.hostOff)-delay);if(!s)continue;const c=r.car;c.x=s.x;c.y=s.y;c.a=s.a;c.spd=s.s;c.vx=Math.cos(s.a)*s.s;c.vy=Math.sin(s.a)*s.s;c.boosting=!!(r.flags&1);c.hasLoot=!!(r.flags&2);c.ghost=!!(r.flags&4);c.jailed=!!(r.flags&8);c.pid=r.id;c.team=r.team;rcars.push(c);
     if(c.boosting&&R()<0.6)boostFlame(c)}
   // host-side bots are drawn from their real cars on the host
@@ -1502,7 +1532,7 @@ function update(dt){
   cars=cars.filter(c=>{if(c.parked)return true;const d=hyp(c.x-myCar.x,c.y-myCar.y);return d<vr+1000});
   peds=peds.filter(p=>hyp(p.x-myCar.x,p.y-myCar.y)<vr+900&&!(p.dead<0));
   // send my state to the host
-  if(!NET.isHost&&t-NET.lastSt>(NET.hostConn&&NET.hostConn.relay?0.083:0.05)){NET.lastSt=t;sendHostFast({t:'st',ct:+t.toFixed(3),x:Math.round(myCar.x),y:Math.round(myCar.y),a:+myCar.a.toFixed(3),s:+myCar.spd.toFixed(2),b:boosting?1:0})}
+  if(!NET.isHost&&t-NET.lastSt>(NET.hostConn&&NET.hostConn.relay?0.066:0.05)){NET.lastSt=t;sendHostFast({t:'st',ct:+t.toFixed(3),x:Math.round(myCar.x),y:Math.round(myCar.y),a:+myCar.a.toFixed(3),s:+myCar.spd.toFixed(2),b:boosting?1:0})}
   // camera
   const sp=hyp(myCar.vx,myCar.vy);
   const tz=Math.max(0.55,Math.min(1.15,Math.min(VW,VH)/720))*clamp(0.95-sp*0.03,0.5,1);
@@ -1869,7 +1899,10 @@ function wireMenus(){
   $('shuffle').onclick=()=>hostShuffle();
   $('start').onclick=()=>hostStart();
   $('leave').onclick=()=>toMenu('');
-  $('invite').onclick=()=>{const url=location.origin+location.pathname+'?room='+NET.code;const done=()=>{$('invite').textContent='Link copied!';setTimeout(()=>$('invite').textContent='Copy invite link',1600)};try{navigator.clipboard.writeText(url).then(done,()=>prompt('Invite link:',url))}catch(e){prompt('Invite link:',url)}};
+  $('invite').onclick=()=>{const framed=(()=>{try{return window.top!==window.self}catch(e){return true}})();
+    const url=framed?'Join my Palm Coast Heat game! Room code: '+NET.code:location.origin+location.pathname+'?room='+NET.code;const label=framed?'Copy room code':'Copy invite link';const done=()=>{$('invite').textContent=framed?'Code copied!':'Link copied!';setTimeout(()=>$('invite').textContent=label,1600)};
+    const fail=()=>{$('invite').textContent=framed?'Room code: '+NET.code:url;setTimeout(()=>$('invite').textContent=label,6000)};try{navigator.clipboard.writeText(url).then(done,fail)}catch(e){fail()}};
+  try{if(window.top!==window.self)$('invite').textContent='Copy room code'}catch(e){$('invite').textContent='Copy room code'}
   $('again').onclick=()=>hostBackToLobby();
   for(const b of document.querySelectorAll?document.querySelectorAll('.gbtn'):[])b.onclick=()=>stepPart(b.dataset.g,+b.dataset.d);
   $('secretToggle').onclick=()=>{const p=$('secretPanel');p.style.display=p.style.display==='flex'?'none':'flex';$('secretMsg').textContent=''};
