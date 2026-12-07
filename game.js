@@ -395,7 +395,8 @@ function placeMe(p){
 // =====================================================================
 //  NETWORK  (PeerJS: free public broker, data goes browser-to-browser)
 // =====================================================================
-const NET={peer:null,isHost:false,offline:false,code:null,conns:new Map(),uconns:new Map(),hostConn:null,hostU:null,joinTimer:null,lastSt:0,
+const NET={peer:null,isHost:false,offline:false,code:null,conns:new Map(),uconns:new Map(),relayConns:new Map(),relayClis:null,relayReady:false,hostWaiting:false,
+  via:'direct',joinDone:false,directOpen:false,relayTried:false,relayFailed:false,directTimer:null,hostConn:null,hostU:null,joinTimer:null,lastSt:0,
   ping:0,lastHostMsg:0,lastPing:0,hostOff:clockSync(),snapTs:0};
 // Two channels per player: a reliable one for things that must arrive (joins, arrests, start/end),
 // and a "fast" one for car positions, where a lost packet is simply skipped instead of holding up the rest.
@@ -410,17 +411,26 @@ function sendHostFast(msg){const u=NET.hostU;if(u&&u.open){try{u.send(msg);retur
 function broadcast(msg){for(const[,c]of NET.conns)if(c.conn.open)try{c.conn.send(msg)}catch(e){}}
 function broadcastFast(msg){for(const[k,c]of NET.conns){const u=NET.uconns.get(k);if(u&&u.open){try{u.send(msg);continue}catch(e){}}if(c.conn.open)try{c.conn.send(msg)}catch(e){}}}
 function sendTo(id,msg){for(const[,c]of NET.conns)if(c.id===id&&c.conn.open)try{c.conn.send(msg)}catch(e){}}
-function leaveNet(){try{if(NET.peer)NET.peer.destroy()}catch(e){}NET.peer=null;NET.conns.clear();NET.uconns.clear();NET.hostConn=null;NET.hostU=null;NET.isHost=false;NET.offline=false;NET.ping=0;NET.hostOff=clockSync();NET.snapTs=0;clearTimeout(NET.joinTimer)}
+function leaveNet(){
+  try{if(NET.hostConn&&NET.hostConn.relay)NET.hostConn.close()}catch(e){}
+  for(const[,c]of NET.relayConns)try{c.close()}catch(e){}
+  NET.relayConns.clear();const cl=NET.relayClis;NET.relayClis=null;setTimeout(()=>endClients(cl),300);
+  clearTimeout(NET.directTimer);NET.via='direct';NET.joinDone=false;NET.directOpen=false;NET.relayTried=false;NET.relayFailed=false;NET.relayReady=false;NET.hostWaiting=false;
+  try{if(NET.peer)NET.peer.destroy()}catch(e){}NET.peer=null;NET.conns.clear();NET.uconns.clear();NET.hostConn=null;NET.hostU=null;NET.isHost=false;NET.offline=false;NET.ping=0;NET.hostOff=clockSync();NET.snapTs=0;clearTimeout(NET.joinTimer)}
 
 function hostRoom(offline){
   leaveNet();NET.isHost=true;NET.offline=!!offline;me.id='H';
   initHost();
   if(offline){NET.code='SOLO';me.team='rob';HS.players.get('H').team='rob';settings.bots=3;HS.settings.bots=3;rebuildRoster();enterLobby();return}
-  if(!netAvailable()){menuError('Could not load the multiplayer library. Check your connection and reload.');return}
+  if(!netAvailable()&&!relayAvailable()){menuError('Could not load the multiplayer libraries. Check your connection and reload.');return}
+  NET.code=genCode();NET.hostWaiting=true;
+  hostRelayStart();
+  setTimeout(()=>{if(NET.isHost&&NET.hostWaiting&&mode==='menu'){NET.hostWaiting=false;menuError('Could not open a room. Your network may be blocking games; try another network.');leaveNet()}},12000);
+  if(!netAvailable())return;
   const tryOpen=(n)=>{
-    NET.code=genCode();
-    const peer=new Peer(PREFIX+NET.code,{debug:1});NET.peer=peer;
-    peer.on('open',()=>{rebuildRoster();enterLobby()});
+    if(n>0)NET.code=genCode();
+    const peer=new Peer(PREFIX+NET.code,{debug:1,config:ICE});NET.peer=peer;
+    peer.on('open',()=>{if(NET.hostWaiting){NET.hostWaiting=false;rebuildRoster();enterLobby()}});
     peer.on('connection',conn=>{
       if(conn.metadata&&conn.metadata.ch==='u'){   // a player's fast channel
         NET.uconns.set(conn.peer,conn);
@@ -434,9 +444,8 @@ function hostRoom(offline){
       conn.on('error',()=>hostDrop(conn));
     });
     peer.on('error',e=>{
-      if(e.type==='unavailable-id'&&n<4){peer.destroy();tryOpen(n+1);return}
-      if(mode==='menu')menuError('Could not open a room ('+(e.type||'error')+'). Try again.');
-      else say('Network: '+(e.type||'error'),'#ff8080');
+      if(e.type==='unavailable-id'&&n<4&&NET.hostWaiting){peer.destroy();endClients(NET.relayClis);tryOpen(n+1);hostRelayStart();return}
+      if(mode!=='menu')say('Direct links unavailable ('+(e.type||'error')+'); players will join through the relay','#ffb3b3');
     });
     peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
   };
@@ -444,23 +453,101 @@ function hostRoom(offline){
 }
 function joinRoom(code){
   leaveNet();code=code.trim().toUpperCase();if(!/^[A-Z0-9]{5}$/.test(code)){menuError('Room codes are 5 letters/numbers.');return}
-  if(!netAvailable()){menuError('Could not load the multiplayer library. Check your connection and reload.');return}
-  NET.code=code;menuStatus('Connecting to room '+code+'…');
-  const peer=new Peer({debug:1});NET.peer=peer;
-  NET.joinTimer=setTimeout(()=>{if(mode==='menu'){menuError('Could not reach room '+code+'. Check the code, or ask the host to make a new room.');leaveNet()}},15000);
+  if(!netAvailable()&&!relayAvailable()){menuError('Could not load the multiplayer libraries. Check your connection and reload.');return}
+  NET.code=code;NET.joinDone=false;menuStatus('Connecting to room '+code+'…');
+  const fallback=()=>{
+    if(NET.joinDone||NET.relayTried||NET.directOpen)return;NET.relayTried=true;
+    const p=NET.peer;NET.peer=null;NET.hostConn=null;NET.hostU=null;try{if(p)p.destroy()}catch(e){}
+    relayJoin(code);
+  };
+  NET.directTimer=setTimeout(fallback,6000);
+  NET.joinTimer=setTimeout(()=>{if(mode==='menu'&&!NET.joinDone){menuError('Could not reach room '+code+'. Check the code is right and the host is still in the lobby.');leaveNet()}},24000);
+  if(!netAvailable()){fallback();return}
+  const peer=new Peer({debug:1,config:ICE});NET.peer=peer;
   peer.on('open',()=>{
+    if(NET.peer!==peer)return;
     const conn=peer.connect(PREFIX+code,{reliable:true,serialization:'json'});NET.hostConn=conn;
-    conn.on('open',()=>{sendHost({t:'hello',name:me.name,team:me.team,v:VERSION});NET.lastHostMsg=nowS();
+    conn.on('open',()=>{if(NET.peer!==peer)return;NET.directOpen=true;NET.via='direct';sendHost({t:'hello',name:me.name,team:me.team,v:VERSION});NET.lastHostMsg=nowS();
       // second, unreliable channel for positions
       try{const u=peer.connect(PREFIX+code,{reliable:false,serialization:'json',metadata:{ch:'u'}});NET.hostU=u;u.on('data',d=>clientRecv(d));u.on('error',()=>{});u.on('close',()=>{if(NET.hostU===u)NET.hostU=null})}catch(e){}
     });
-    conn.on('data',d=>clientRecv(d));
-    conn.on('close',()=>{if(mode!=='menu'){toMenu('The host left the game.')}});
+    conn.on('data',d=>{if(NET.peer===peer)clientRecv(d)});
+    conn.on('close',()=>{if(NET.peer===peer&&mode!=='menu'){toMenu('The host left the game.')}});
     conn.on('error',()=>{});
   });
-  peer.on('error',e=>{
-    if(e.type==='peer-unavailable'){clearTimeout(NET.joinTimer);menuError('Room '+code+' not found. Check the code.');leaveNet();return}
-    if(mode==='menu'){clearTimeout(NET.joinTimer);menuError('Connection problem ('+(e.type||'error')+'). Try again.');leaveNet()}
+  peer.on('error',e=>{if(NET.peer!==peer)return;
+    // the room isn't on the direct-link service, or this network blocks it: try the relay straight away
+    if(mode==='menu'&&!NET.joinDone){clearTimeout(NET.directTimer);fallback()}
+  });
+}
+
+// =====================================================================
+//  RELAY FALLBACK
+//  Direct browser-to-browser links fail on many home routers, phone carriers and school networks.
+//  When that happens players talk through free public MQTT servers over secure WebSockets instead
+//  (ordinary web traffic that almost every network allows). The host listens on all of them.
+// =====================================================================
+const BROKERS=(typeof window!=='undefined'&&window.PCH_BROKERS)||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt'];
+const ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'},
+  {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}],sdpSemantics:'unified-plan'};
+function relayAvailable(){return typeof mqtt!=='undefined'&&mqtt&&typeof mqtt.connect==='function'}
+function relayTopic(code){return 'pchcnr/v1/'+code}
+function rid(){return Math.random().toString(36).slice(2,10)}
+class RelayConn{
+  constructor(cli,pub,peer,from){this.cli=cli;this.pub=pub;this.peer=peer;this.from=from;this.h={};this.open=false;this.metadata=null;this.relay=true}
+  on(ev,fn){(this.h[ev]=this.h[ev]||[]).push(fn)}
+  emit(ev,a){for(const f of this.h[ev]||[])try{f(a)}catch(e){console.error(e)}}
+  send(msg){if(!this.open)return;const fast=msg&&(msg.t==='s'||msg.t==='st');try{this.cli.publish(this.pub,JSON.stringify({f:this.from,d:msg}),{qos:fast?0:1})}catch(e){}}
+  close(){if(!this.open)return;this.open=false;try{this.cli.publish(this.pub,JSON.stringify({f:this.from,k:'bye'}),{qos:1})}catch(e){}this.emit('close')}
+}
+function relayClients(onConnect,onMessage){
+  const out=[];if(!relayAvailable())return out;
+  for(const url of BROKERS){
+    try{const c=mqtt.connect(url,{clientId:'pch_'+rid(),clean:true,connectTimeout:8000,reconnectPeriod:3000,keepalive:25});
+      c.on('connect',()=>onConnect(c,url));c.on('message',(topic,buf)=>{let m;try{m=JSON.parse(String(buf))}catch(e){return}if(m&&typeof m==='object')onMessage(c,topic,m)});c.on('error',()=>{});out.push(c)}catch(e){}
+  }
+  return out;
+}
+function endClients(list){for(const c of list||[])try{c.end(true)}catch(e){}}
+// host side
+function hostRelayStart(){
+  const base=relayTopic(NET.code);NET.relayReady=false;
+  NET.relayClis=relayClients((c)=>{c.subscribe(base+'/h',{qos:1});NET.relayReady=true;if(mode==='menu'&&NET.isHost&&!NET.offline&&NET.hostWaiting){NET.hostWaiting=false;rebuildRoster();enterLobby()}},
+    (c,topic,m)=>{
+      if(topic!==base+'/h'||typeof m.f!=='string')return;
+      const key='mq-'+m.f;let conn=NET.relayConns.get(key);
+      if(m.k==='hi'){
+        if(!conn){conn=new RelayConn(c,base+'/c/'+m.f,key,'H');conn.open=true;NET.relayConns.set(key,conn);
+          conn.on('data',d=>hostRecv(conn,d));conn.on('close',()=>{NET.relayConns.delete(key);hostDrop(conn)})}
+        try{c.publish(base+'/c/'+m.f,JSON.stringify({f:'H',k:'ok'}),{qos:1})}catch(e){}
+        return;
+      }
+      if(!conn)return;
+      if(m.k==='bye'){conn.open=false;conn.emit('close');return}
+      if(m.d)conn.emit('data',m.d);
+    });
+}
+// player side
+function relayJoin(code){
+  if(!relayAvailable()){NET.relayFailed=true;return}
+  const base=relayTopic(code),me_=rid();let won=null;
+  menuStatus('Direct link blocked. Connecting through the relay…');
+  NET.relayClis=relayClients((c)=>{
+    c.subscribe(base+'/c/'+me_,{qos:1},()=>{
+      const hi=()=>{if(won||NET.joinDone)return;try{c.publish(base+'/h',JSON.stringify({f:me_,k:'hi'}),{qos:1})}catch(e){}};
+      hi();const iv=setInterval(()=>{if(won||NET.joinDone||!NET.relayClis){clearInterval(iv);return}hi()},1500);
+    });
+  },(c,topic,m)=>{
+    if(topic!==base+'/c/'+me_||m.f!=='H')return;
+    if(m.k==='ok'&&!won){
+      won=c;endClients(NET.relayClis.filter(x=>x!==c));NET.relayClis=[c];
+      const conn=new RelayConn(c,base+'/h','host',me_);conn.open=true;NET.hostConn=conn;NET.hostU=null;NET.via='relay';
+      conn.on('data',d=>clientRecv(d));conn.on('close',()=>{if(mode!=='menu')toMenu('The host left the game.')});
+      sendHost({t:'hello',name:me.name,team:me.team,v:VERSION});NET.lastHostMsg=nowS();return;
+    }
+    if(won!==c||!NET.hostConn||!NET.hostConn.relay)return;
+    if(m.k==='bye'){NET.hostConn.open=false;NET.hostConn.emit('close');return}
+    if(m.d)NET.hostConn.emit('data',m.d);
   });
 }
 
@@ -664,7 +751,7 @@ function clientRecv(d,local){
   if(!d||typeof d!=='object')return;
   if(!local)NET.lastHostMsg=nowS();
   if(d.t==='pong'){NET.ping=Math.round((nowS()-d.c)*1000);return}
-  if(d.t==='welcome'){clearTimeout(NET.joinTimer);me.id=d.id;me.team=d.team;NET.code=d.code;enterLobby();return}
+  if(d.t==='welcome'){clearTimeout(NET.joinTimer);clearTimeout(NET.directTimer);NET.joinDone=true;me.id=d.id;me.team=d.team;NET.code=d.code;enterLobby();return}
   if(d.t==='full'){menuError('That room is full (12 players).');leaveNet();return}
   if(d.t==='note'){say(d.text,'#ffb3b3');return}
   if(d.t==='roster'){roster=d.ps;settings=d.set||settings;const mine=roster.find(p=>p.id===me.id);if(mine)me.team=mine.team;if(mode==='lobby')renderLobby();if(d.phase==='play'&&mode==='lobby'&&!NET.isHost){/* wait for start */}return}
@@ -977,7 +1064,7 @@ function drawHUD(){
   const cop=me.team==='cop';
   ctx.textAlign='right';ctx.textBaseline='top';ctx.font=`${sm?16:20}px Bungee,sans-serif`;ctx.fillStyle=cop?'#4da3ff':'#ff4fa3';ctx.fillText(cop?'COP':'ROBBER',VW-16,14);
   ctx.font='600 12px Inter,sans-serif';ctx.fillStyle='#ddd';ctx.fillText(me.name+(NET.offline?' · practice':' · room '+NET.code),VW-16,sm?34:40);
-  {const pg=NET.isHost?'host':(NET.ping?NET.ping+'ms':'…');ctx.font='600 11px Inter,sans-serif';ctx.fillStyle=!NET.isHost&&NET.ping>200?'#ff9a9a':'#9a8fb5';ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText((NET.offline?'':'ping '+pg+' · ')+fpsShow+' fps',VW/2,sm?86:100);ctx.textAlign='right'}
+  {const pg=NET.isHost?'host':(NET.ping?NET.ping+'ms':'…')+(NET.hostConn&&NET.hostConn.relay?' via relay':'');ctx.font='600 11px Inter,sans-serif';ctx.fillStyle=!NET.isHost&&NET.ping>200?'#ff9a9a':'#9a8fb5';ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText((NET.offline?'':'ping '+pg+' · ')+fpsShow+' fps',VW/2,sm?86:100);ctx.textAlign='right'}
   const mph=myCar?Math.round(Math.abs(myCar.spd)*9):0;
   ctx.font=`${sm?18:24}px Bungee,sans-serif`;ctx.fillStyle='#fff';ctx.fillText(mph+' MPH',VW-16,sm?52:60);
   {const bw=sm?120:170,bx=VW-16-bw,by=sm?78:92;ctx.fillStyle='rgba(10,5,30,.7)';rr(bx,by,bw,14,7);ctx.fill();

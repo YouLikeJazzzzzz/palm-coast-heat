@@ -39,7 +39,10 @@ An online top-down cops-and-robbers driving game set in Port Solara, a neon beac
 
 ## How the multiplayer works
 
-GitHub Pages can only host files, so there is no game server. Players connect browser-to-browser over WebRTC using [PeerJS](https://peerjs.com). PeerJS's free public broker introduces the browsers to each other, and after that the game data goes directly between players.
+GitHub Pages can only host files, so there is no game server. Players connect in one of two ways, picked automatically:
+
+1. **Direct link (tried first).** Browsers connect to each other over WebRTC using [PeerJS](https://peerjs.com). PeerJS's free public service introduces the browsers, and then game data goes straight between them. This is the fastest option, but many home routers, phone carriers and school networks block it.
+2. **Relay (automatic fallback).** If the direct link hasn't connected within about 6 seconds, the game switches to free public MQTT servers ([EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker), [HiveMQ](https://www.hivemq.com/public-mqtt-broker/) and Eclipse) over secure WebSockets. That's ordinary web traffic that almost every network allows. The host listens on all of them, so players connect to whichever one their network can reach. The ping readout says "via relay" when a player is using it.
 
 - The **host's browser runs the match rules**: loot, arrests, jail, deliveries, timer and AI cops. If the host closes the tab, the match ends for everyone.
 - Each player drives their own car locally, so driving feels instant, and sends its position to the host 20 times a second. The host sends everyone a snapshot 15 times a second. That works out to about 5 KB/s per player.
@@ -51,7 +54,7 @@ GitHub Pages can only host files, so there is no game server. Players connect br
 - Traffic and pedestrians are scenery that each player simulates separately, so two players won't see the same civilian cars.
 - Up to 12 players per room.
 
-**Known limits:** WebRTC can fail on some strict school or corporate networks, or behind some phone carriers' NAT, because there is no relay server. If a friend can't connect, try a different network or a phone hotspot. The free PeerJS broker can occasionally be slow or down. If rooms won't open, wait a minute and try again.
+**Known limits:** both the PeerJS service and the public MQTT relays are free shared services with no guarantee of uptime, so a room can occasionally fail to open. Wait a minute and try again. The relay adds some delay (usually 50 to 200 ms). The relay servers are public, so anyone who knows a room code could in theory send messages into that room. That's fine for playing with friends, but don't use it for anything private.
 
 ## Files
 
