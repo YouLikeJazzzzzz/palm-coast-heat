@@ -409,7 +409,14 @@ function netAvailable(){return typeof Peer!=='undefined'}
 function sendHost(msg){if(NET.hostConn&&NET.hostConn.open)try{NET.hostConn.send(msg)}catch(e){}}
 function sendHostFast(msg){const u=NET.hostU;if(u&&u.open){try{u.send(msg);return}catch(e){}}sendHost(msg)}
 function broadcast(msg){for(const[,c]of NET.conns)if(c.conn.open)try{c.conn.send(msg)}catch(e){}}
-function broadcastFast(msg){for(const[k,c]of NET.conns){const u=NET.uconns.get(k);if(u&&u.open){try{u.send(msg);continue}catch(e){}}if(c.conn.open)try{c.conn.send(msg)}catch(e){}}}
+function broadcastFast(msg,relayToo){
+  const shared=new Set();
+  for(const[k,c]of NET.conns){
+    if(c.conn.relay){if(c.conn.open)shared.add(c.conn.cli);continue}
+    const u=NET.uconns.get(k);if(u&&u.open){try{u.send(msg);continue}catch(e){}}if(c.conn.open)try{c.conn.send(msg)}catch(e){}}
+  // everyone on the relay reads the same snapshot from one shared topic (fewer messages = no throttling)
+  if(relayToo){const txt=JSON.stringify({f:'H',d:msg});for(const cli of shared)try{cli.publish(relayTopic(NET.code)+'/all',txt)}catch(e){}}
+}
 function sendTo(id,msg){for(const[,c]of NET.conns)if(c.id===id&&c.conn.open)try{c.conn.send(msg)}catch(e){}}
 function leaveNet(){
   try{if(NET.hostConn&&NET.hostConn.relay)NET.hostConn.close()}catch(e){}
@@ -461,7 +468,10 @@ function joinRoom(code){
     relayJoin(code);
   };
   NET.directTimer=setTimeout(fallback,6000);
-  NET.joinTimer=setTimeout(()=>{if(mode==='menu'&&!NET.joinDone){menuError('Could not reach room '+code+'. Check the code is right and the host is still in the lobby.');leaveNet()}},24000);
+  NET.joinTimer=setTimeout(()=>{if(mode==='menu'&&!NET.joinDone){
+    const cl=NET.relayClis||[];const up=cl.filter(c=>c.connected).length;
+    const why=!NET.relayTried?'':cl.length===0?' (relay not available in this browser)':up===0?' (this network blocked all relay servers)':' (reached '+up+' relay server'+(up>1?'s':'')+', but no host answered)';
+    menuError('Could not reach room '+code+why+'. Check the code is right and the host is still in the lobby.');leaveNet()}},24000);
   if(!netAvailable()){fallback();return}
   const peer=new Peer({debug:1,config:ICE});NET.peer=peer;
   peer.on('open',()=>{
@@ -490,21 +500,65 @@ function joinRoom(code){
 const BROKERS=(typeof window!=='undefined'&&window.PCH_BROKERS)||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt'];
 const ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'},
   {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}],sdpSemantics:'unified-plan'};
-function relayAvailable(){return typeof mqtt!=='undefined'&&mqtt&&typeof mqtt.connect==='function'}
+// Minimal MQTT 3.1.1 over WebSocket: connect, subscribe, publish (QoS 0), keepalive. About 100 lines instead of a 300 KB library.
+const TE=new TextEncoder(),TD=new TextDecoder();
+function mqStr(s){const b=TE.encode(s);const o=new Uint8Array(2+b.length);o[0]=b.length>>8;o[1]=b.length&255;o.set(b,2);return o}
+function mqPkt(type,parts){let len=0;for(const p of parts)len+=p.length;const hd=[type];let x=len;do{let d=x%128;x=Math.floor(x/128);if(x>0)d|=128;hd.push(d)}while(x>0);
+  const o=new Uint8Array(hd.length+len);o.set(hd,0);let k=hd.length;for(const p of parts){o.set(p,k);k+=p.length}return o}
+class MiniMQTT{
+  constructor(url,opts){this.url=url;this.cid=(opts&&opts.clientId)||('pch_'+rid());this.ka=(opts&&opts.keepalive)||25;this.h={};this.connected=false;this.closed=false;this.subs=new Map();this.pid=1;this.buf=new Uint8Array(0);this.tries=0;this.open_()}
+  on(ev,fn){(this.h[ev]=this.h[ev]||[]).push(fn)}
+  emit(ev,...a){for(const f of this.h[ev]||[])try{f(...a)}catch(e){console.error(e)}}
+  open_(){
+    let ws;try{ws=new WebSocket(this.url,['mqtt'])}catch(e){this.emit('error',e);this.retry_();return}
+    ws.binaryType='arraybuffer';this.ws=ws;this.buf=new Uint8Array(0);
+    const to=setTimeout(()=>{if(!this.connected)try{ws.close()}catch(e){}},8000);
+    ws.onopen=()=>{const vh=new Uint8Array([0,4,77,81,84,84,4,2,this.ka>>8,this.ka&255]);this.raw_(mqPkt(0x10,[vh,mqStr(this.cid)]))};
+    ws.onmessage=e=>{clearTimeout(to);this.data_(new Uint8Array(e.data))};
+    ws.onerror=()=>{this.emit('error',new Error('socket error'))};
+    ws.onclose=()=>{clearTimeout(to);clearInterval(this.kaT);const was=this.connected;this.connected=false;if(was)this.emit('offline');this.retry_()};
+  }
+  retry_(){if(this.closed)return;this.tries++;setTimeout(()=>{if(!this.closed)this.open_()},Math.min(8000,1500*this.tries))}
+  raw_(u8){try{if(this.ws&&this.ws.readyState===1)this.ws.send(u8)}catch(e){}}
+  data_(chunk){
+    const b=new Uint8Array(this.buf.length+chunk.length);b.set(this.buf,0);b.set(chunk,this.buf.length);let i=0;
+    while(i<b.length){
+      let mul=1,len=0,j=i+1,d;do{if(j>=b.length){this.buf=b.slice(i);return}d=b[j++];len+=(d&127)*mul;mul*=128}while(d&128);
+      if(j+len>b.length){this.buf=b.slice(i);return}
+      this.pkt_(b[i],b.subarray(j,j+len));i=j+len;
+    }
+    this.buf=new Uint8Array(0);
+  }
+  pkt_(h,p){
+    const type=h>>4;
+    if(type===2){if(p[1]!==0){this.emit('error',new Error('refused '+p[1]));try{this.ws.close()}catch(e){}return}
+      this.connected=true;this.tries=0;clearInterval(this.kaT);this.kaT=setInterval(()=>this.raw_(new Uint8Array([0xC0,0])),this.ka*700);
+      for(const[t]of this.subs)this.sub_(t,null);this.emit('connect');return}
+    if(type===3){const qos=(h>>1)&3;const tl=(p[0]<<8)|p[1];const topic=TD.decode(p.subarray(2,2+tl));let k=2+tl;
+      if(qos>0){const id=p.subarray(k,k+2);k+=2;this.raw_(mqPkt(0x40,[id]))}  // PUBACK if the broker upgraded it
+      this.emit('message',topic,TD.decode(p.subarray(k)));return}
+    if(type===9){const id=(p[0]<<8)|p[1];const cb=this.subCb&&this.subCb[id];if(cb){delete this.subCb[id];cb()}}
+  }
+  sub_(topic,cb){const id=this.pid++&0xffff||1;if(cb){this.subCb=this.subCb||{};this.subCb[id]=cb}this.raw_(mqPkt(0x82,[new Uint8Array([id>>8,id&255]),mqStr(topic),new Uint8Array([0])]))}
+  subscribe(topic,opts,cb){this.subs.set(topic,1);if(this.connected)this.sub_(topic,cb||null)}
+  publish(topic,str){if(!this.connected)return;this.raw_(mqPkt(0x30,[mqStr(topic),TE.encode(str)]))}
+  end(){this.closed=true;clearInterval(this.kaT);if(this.connected)this.raw_(new Uint8Array([0xE0,0]));try{this.ws&&this.ws.close()}catch(e){}}
+}
+function relayAvailable(){return typeof WebSocket!=='undefined'}
 function relayTopic(code){return 'pchcnr/v1/'+code}
 function rid(){return Math.random().toString(36).slice(2,10)}
 class RelayConn{
   constructor(cli,pub,peer,from){this.cli=cli;this.pub=pub;this.peer=peer;this.from=from;this.h={};this.open=false;this.metadata=null;this.relay=true}
   on(ev,fn){(this.h[ev]=this.h[ev]||[]).push(fn)}
   emit(ev,a){for(const f of this.h[ev]||[])try{f(a)}catch(e){console.error(e)}}
-  send(msg){if(!this.open)return;const fast=msg&&(msg.t==='s'||msg.t==='st');try{this.cli.publish(this.pub,JSON.stringify({f:this.from,d:msg}),{qos:fast?0:1})}catch(e){}}
-  close(){if(!this.open)return;this.open=false;try{this.cli.publish(this.pub,JSON.stringify({f:this.from,k:'bye'}),{qos:1})}catch(e){}this.emit('close')}
+  send(msg){if(!this.open)return;try{this.cli.publish(this.pub,JSON.stringify({f:this.from,d:msg}))}catch(e){}}
+  close(){if(!this.open)return;this.open=false;try{this.cli.publish(this.pub,JSON.stringify({f:this.from,k:'bye'}))}catch(e){}this.emit('close')}
 }
 function relayClients(onConnect,onMessage){
   const out=[];if(!relayAvailable())return out;
   for(const url of BROKERS){
-    try{const c=mqtt.connect(url,{clientId:'pch_'+rid(),clean:true,connectTimeout:8000,reconnectPeriod:3000,keepalive:25});
-      c.on('connect',()=>onConnect(c,url));c.on('message',(topic,buf)=>{let m;try{m=JSON.parse(String(buf))}catch(e){return}if(m&&typeof m==='object')onMessage(c,topic,m)});c.on('error',()=>{});out.push(c)}catch(e){}
+    try{const c=new MiniMQTT(url,{clientId:'pch_'+rid(),keepalive:25});c.url=url;
+      c.on('connect',()=>onConnect(c,url));c.on('message',(topic,txt)=>{let m;try{m=JSON.parse(txt)}catch(e){return}if(m&&typeof m==='object')onMessage(c,topic,m)});c.on('error',e=>{c.lastErr=String(e&&e.message||e)});out.push(c)}catch(e){}
   }
   return out;
 }
@@ -512,14 +566,14 @@ function endClients(list){for(const c of list||[])try{c.end(true)}catch(e){}}
 // host side
 function hostRelayStart(){
   const base=relayTopic(NET.code);NET.relayReady=false;
-  NET.relayClis=relayClients((c)=>{c.subscribe(base+'/h',{qos:1});NET.relayReady=true;if(mode==='menu'&&NET.isHost&&!NET.offline&&NET.hostWaiting){NET.hostWaiting=false;rebuildRoster();enterLobby()}},
+  NET.relayClis=relayClients((c)=>{c.subscribe(base+'/h');NET.relayReady=true;if(mode==='menu'&&NET.isHost&&!NET.offline&&NET.hostWaiting){NET.hostWaiting=false;rebuildRoster();enterLobby()}},
     (c,topic,m)=>{
       if(topic!==base+'/h'||typeof m.f!=='string')return;
       const key='mq-'+m.f;let conn=NET.relayConns.get(key);
       if(m.k==='hi'){
         if(!conn){conn=new RelayConn(c,base+'/c/'+m.f,key,'H');conn.open=true;NET.relayConns.set(key,conn);
           conn.on('data',d=>hostRecv(conn,d));conn.on('close',()=>{NET.relayConns.delete(key);hostDrop(conn)})}
-        try{c.publish(base+'/c/'+m.f,JSON.stringify({f:'H',k:'ok'}),{qos:1})}catch(e){}
+        try{c.publish(base+'/c/'+m.f,JSON.stringify({f:'H',k:'ok'}))}catch(e){}
         return;
       }
       if(!conn)return;
@@ -533,12 +587,14 @@ function relayJoin(code){
   const base=relayTopic(code),me_=rid();let won=null;
   menuStatus('Direct link blocked. Connecting through the relay…');
   NET.relayClis=relayClients((c)=>{
-    c.subscribe(base+'/c/'+me_,{qos:1},()=>{
-      const hi=()=>{if(won||NET.joinDone)return;try{c.publish(base+'/h',JSON.stringify({f:me_,k:'hi'}),{qos:1})}catch(e){}};
+    c.subscribe(base+'/all');
+    c.subscribe(base+'/c/'+me_,{},()=>{
+      const hi=()=>{if(won||NET.joinDone)return;try{c.publish(base+'/h',JSON.stringify({f:me_,k:'hi'}))}catch(e){}};
       hi();const iv=setInterval(()=>{if(won||NET.joinDone||!NET.relayClis){clearInterval(iv);return}hi()},1500);
     });
   },(c,topic,m)=>{
-    if(topic!==base+'/c/'+me_||m.f!=='H')return;
+    if((topic!==base+'/c/'+me_&&topic!==base+'/all')||m.f!=='H')return;
+    if(topic===base+'/all'&&won!==c)return;
     if(m.k==='ok'&&!won){
       won=c;endClients(NET.relayClis.filter(x=>x!==c));NET.relayClis=[c];
       const conn=new RelayConn(c,base+'/h','host',me_);conn.open=true;NET.hostConn=conn;NET.hostU=null;NET.via='relay';
@@ -566,7 +622,7 @@ function teamCounts(excl){let c=0,r=0;for(const p of HS.players.values()){if(p.i
 function canJoinTeam(id,team){const t=teamCounts(id);if(team==='cop')t.c++;else t.r++;return Math.abs(t.c-t.r)<=1||NET.offline}
 function smallerTeam(){const t=teamCounts(null);return t.c<t.r?'cop':'rob'}
 function rebuildRoster(){
-  roster=[...HS.players.values()].map(p=>({id:p.id,name:p.name,team:p.team,bot:false,$:p.dollars,ar:p.arrests,bu:p.busts}));
+  roster=[...HS.players.values()].map(p=>({id:p.id,name:p.name,team:p.team,bot:false,$:p.dollars,ar:p.arrests,bu:p.busts,ping:p.ping||0,via:p.via||''}));
   if(HS.phase==='play'||HS.phase==='end')for(const b of HS.bots)roster.push({id:b.id,name:b.name,team:'cop',bot:true,$:0,ar:b.arrests,bu:0});
   else for(let i=0;i<HS.settings.bots;i++)roster.push({id:'B'+i,name:BOT_NAMES[i%4],team:'cop',bot:true,$:0,ar:0,bu:0});
   const msg={t:'roster',ps:roster,set:HS.settings,phase:HS.phase,code:NET.code};
@@ -592,7 +648,7 @@ function hostRecv(conn,d){
   }
   if(!p)return;
   p.seen=nowS();
-  if(d.t==='ping'){try{conn.send({t:'pong',c:d.c,h:nowS()})}catch(e){}return}
+  if(d.t==='ping'){try{conn.send({t:'pong',c:d.c,h:nowS()})}catch(e){}if(d.p!==undefined){const np=+d.p||0,via=conn.relay?'relay':'direct';if(np!==p.ping||via!==p.via){p.ping=np;p.via=via;if(HS.phase!=='play')rebuildRoster()}}return}
   if(d.t==='st'){
     const ct=+d.ct||0;if(ct&&p.lastCt&&ct<=p.lastCt)return;   // late/out-of-order packet: skip it
     p.lastCt=ct;p.x=+d.x||0;p.y=+d.y||0;p.a=+d.a||0;p.s=+d.s||0;p.b=d.b?1:0;
@@ -697,7 +753,7 @@ function hostTick(dt){
   else if(HS.time<=0)hostEnd('cop');
   // snapshot
   HS.lastTickAt=nowS();
-  HS.snapT-=dt;if(HS.snapT<=0){HS.snapT=4;const s=makeSnap();applySnap(s);if(!NET.offline)broadcastFast(s)}
+  HS.snapT-=dt;if(HS.snapT<=0){HS.snapT=4;HS.snapN=(HS.snapN||0)+1;const s=makeSnap();applySnap(s);if(!NET.offline)broadcastFast(s,HS.snapN%3!==0)} // direct: 15/s, relay: 10/s
 }
 function makeSnap(){
   const ps=[];
@@ -756,7 +812,9 @@ function clientRecv(d,local){
   if(d.t==='note'){say(d.text,'#ffb3b3');return}
   if(d.t==='roster'){roster=d.ps;settings=d.set||settings;const mine=roster.find(p=>p.id===me.id);if(mine)me.team=mine.team;if(mode==='lobby')renderLobby();if(d.phase==='play'&&mode==='lobby'&&!NET.isHost){/* wait for start */}return}
   if(d.t==='start'){startLocal(d.spawn,d.len);return}
-  if(d.t==='s'){if(NET.isHost&&!local)return;if(!local){if(d.ts<=NET.snapTs)return;NET.snapTs=d.ts;syncSample(NET.hostOff,d.ts)}applySnap(d);return}
+  if(d.t==='s'){if(NET.isHost&&!local)return;if(!local){if(d.ts<=NET.snapTs)return;
+      const now=nowS();if(NET.lastSnapAt){const gap=now-NET.lastSnapAt;NET.gapAvg=NET.gapAvg?NET.gapAvg+(Math.min(gap,0.5)-NET.gapAvg)*0.1:gap;NET.gapMax=Math.max(gap,(NET.gapMax||0)*0.995)}NET.lastSnapAt=now;
+      NET.snapTs=d.ts;syncSample(NET.hostOff,d.ts)}applySnap(d);return}
   if(d.t==='ev'){if(!NET.isHost)applyEvent(d.e);return}
   if(d.t==='end'){endInfo=d;mode='end';showEnd();return}
   if(d.t==='lobby'){endInfo=null;enterLobby();return}
@@ -869,7 +927,8 @@ function update(dt){
       r.buf=p.buf;r.team=p.team;r.flags=(p.b?1:0)|(p.loot?2:0)|(p.ghostUntil>HS.clock?4:0)|(p.jailUntil>HS.clock?8:0);r.at=p.sync?srcNow(p.sync):t}
     for(const id of [...remote.keys()])if(!HS.players.has(id))remote.delete(id);
   }
-  for(const[,r]of remote){const s=interp(r,NET.isHost?r.at-0.13:srcNow(NET.hostOff)-0.17);if(!s)continue;const c=r.car;c.x=s.x;c.y=s.y;c.a=s.a;c.spd=s.s;c.vx=Math.cos(s.a)*s.s;c.vy=Math.sin(s.a)*s.s;c.boosting=!!(r.flags&1);c.hasLoot=!!(r.flags&2);c.ghost=!!(r.flags&4);c.jailed=!!(r.flags&8);c.pid=r.id;c.team=r.team;rcars.push(c);
+  const delay=NET.isHost?0.13:clamp((NET.gapAvg||0.07)*1.5+Math.min(0.15,(NET.gapMax||0.1)*0.5),0.1,0.3);
+  for(const[,r]of remote){const s=interp(r,NET.isHost?r.at-0.13:srcNow(NET.hostOff)-delay);if(!s)continue;const c=r.car;c.x=s.x;c.y=s.y;c.a=s.a;c.spd=s.s;c.vx=Math.cos(s.a)*s.s;c.vy=Math.sin(s.a)*s.s;c.boosting=!!(r.flags&1);c.hasLoot=!!(r.flags&2);c.ghost=!!(r.flags&4);c.jailed=!!(r.flags&8);c.pid=r.id;c.team=r.team;rcars.push(c);
     if(c.boosting&&R()<0.6)boostFlame(c)}
   // host-side bots are drawn from their real cars on the host
   if(NET.isHost&&HS)for(const b of HS.bots){const c=b.car;c.pid=b.id;c.team='cop';c.boosting=b.bst>0;if(!rcars.includes(c))rcars.push(c);remote.delete(b.id)}
@@ -931,7 +990,7 @@ function update(dt){
   cars=cars.filter(c=>{if(c.parked)return true;const d=hyp(c.x-myCar.x,c.y-myCar.y);return d<vr+1000});
   peds=peds.filter(p=>hyp(p.x-myCar.x,p.y-myCar.y)<vr+900&&!(p.dead<0));
   // send my state to the host
-  if(!NET.isHost&&t-NET.lastSt>0.05){NET.lastSt=t;sendHostFast({t:'st',ct:+t.toFixed(3),x:Math.round(myCar.x),y:Math.round(myCar.y),a:+myCar.a.toFixed(3),s:+myCar.spd.toFixed(2),b:boosting?1:0})}
+  if(!NET.isHost&&t-NET.lastSt>(NET.hostConn&&NET.hostConn.relay?0.083:0.05)){NET.lastSt=t;sendHostFast({t:'st',ct:+t.toFixed(3),x:Math.round(myCar.x),y:Math.round(myCar.y),a:+myCar.a.toFixed(3),s:+myCar.spd.toFixed(2),b:boosting?1:0})}
   // camera
   const sp=hyp(myCar.vx,myCar.vy);
   const tz=Math.max(0.55,Math.min(1.15,Math.min(VW,VH)/720))*clamp(0.95-sp*0.03,0.5,1);
@@ -1153,7 +1212,8 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 function renderLobby(){
   $('code').textContent=NET.offline?'PRACTICE':NET.code||'…';
   $('invite').style.display=NET.offline?'none':'';
-  const list=team=>roster.filter(p=>p.team===team).map(p=>`<li>${esc(p.name)}${p.bot?' <i>AI</i>':''}${p.id===me.id?' <b>(you)</b>':''}${p.id==='H'?' <i>host</i>':''}</li>`).join('')||'<li class="empty">nobody yet</li>';
+  const lag=p=>p.ping?` <i style="color:${p.ping>250?'#ff9a9a':p.ping>120?'#ffd166':'#9fffbf'}">${p.ping}ms${p.via==='relay'?' relay':''}</i>`:'';
+  const list=team=>roster.filter(p=>p.team===team).map(p=>`<li>${esc(p.name)}${p.bot?' <i>AI</i>':''}${p.id===me.id?' <b>(you)</b>':''}${p.id==='H'?' <i>host</i>':''}${lag(p)}</li>`).join('')||'<li class="empty">nobody yet</li>';
   $('copList').innerHTML=list('cop');$('robList').innerHTML=list('rob');
   const host=NET.isHost;
   $('hostOpts').style.display=host?'':'none';$('waitHost').style.display=host?'none':'';
@@ -1198,7 +1258,7 @@ function wireMenus(){
 // =====================================================================
 function bgTick(){
   const t=nowS();
-  if(!NET.isHost&&NET.hostConn&&NET.hostConn.open&&t-NET.lastPing>1){NET.lastPing=t;sendHost({t:'ping',c:+t.toFixed(3)})}
+  if(!NET.isHost&&NET.hostConn&&NET.hostConn.open&&t-NET.lastPing>1){NET.lastPing=t;sendHost({t:'ping',c:+t.toFixed(3),p:NET.ping})}
   if(!NET.isHost&&NET.hostConn&&mode!=='menu'&&NET.lastHostMsg&&t-NET.lastHostMsg>20)toMenu('Lost connection to the host.');
   if(NET.isHost&&HS&&HS.phase==='play'){const since=t-(HS.lastTickAt||t);if(since>0.15){let left=Math.min(since,5)*FPS;while(left>0){const d=Math.min(2.5,left);hostTick(d);left-=d}}}
 }
