@@ -1,6 +1,7 @@
 # Palm Coast Heat: Cops & Robbers
 
 An online top-down cops-and-robbers driving game set in Port Solara, a neon beach city. It runs in the browser and is hosted for free on GitHub Pages.
+<img width="630" height="500" alt="af98e4d9-ba79-43bc-a645-98fc79b0a473" src="https://github.com/user-attachments/assets/590dd3f0-2009-441c-ab35-69c06e8db591" />
 
 ## How to play
 
