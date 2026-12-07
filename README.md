@@ -19,26 +19,34 @@ An online top-down cops-and-robbers driving game set in Port Solara, a neon beac
 
 ### The city
 
-Port Solara is no longer a perfect grid. Some streets are pedestrian plazas, so you get T-junctions and L-bends, and a few crossings have roundabout islands. Points of interest: **Ocean Drive** (a winding road down Saltwater Beach, which is crowded with people and umbrellas), two **piers**, the **lighthouse**, **Fountain Plaza** downtown, **Solara Stadium**, the **marina**, and four **gas stations**. Park at a gas station to refill boost fast.
+Port Solara isn't a perfect grid any more. Some streets are pedestrian plazas, which leaves T-junctions, and every L-bend is a wide sweeping curve that traffic and AI cops follow too. Three winding boulevards cut across the grid at angles: **Palm Boulevard**, **Sunset Curve** and **Coquina Parkway**. Parks have curvy roads through them, and a few crossings have roundabouts.
 
-Sand and grass slow you down (about 28% and 18%) unless you run offroad or monster tires. Each park has a curvy road through it.
+Landmarks: **Solara Stadium** and **Fountain Plaza** each take up four whole blocks. There's also the striped **lighthouse**, **Pier 66** with its Ferris wheel, **Sunset Pier** with a carousel, the **Solara Marina** docks (you can drive on them), lifeguard towers along **Saltwater Beach**, and four **Palm Gas** stations. Park under a gas canopy to refill boost fast. Robbers start on the beach boardwalk.
+
+Sand and grass slow you down (about 28% and 18%) unless you run offroad, monster or hover tires.
 
 ### Garage (pick your ride in the lobby)
 
-Choose a **body**, **wheels**, a **kit** and a color. Every body has the same stat budget, so it's a trade-off: speed, accel, handling, weight and boost tank. Weight matters in crashes: heavy cars shove light ones and are hard to knock around.
+Choose a **body**, **wheels**, a **kit**, a **livery**, an **underglow** and a color. Every normal body has the same stat budget, so it's a trade-off between speed, accel, handling, weight and boost tank. Weight matters in crashes: heavy cars shove light ones and are hard to knock around.
 
 | | Bodies |
 |---|---|
-| Robbers | Marlin GT (fast), Vesper Coupe (nimble), Tortuga Van (heavy), Gator Pickup (steady), Zip Moped (tiny and twitchy) |
-| Cops | Interceptor (all-round), Bruiser SUV (rams harder), Hornet Bike (quick, light), Hammer Armored (slow tank, huge boost) |
+| Robbers | Marlin GT, Vesper Coupe, Tortuga Van, Gator Pickup, Zip Moped, Diablo Muscle |
+| Cops | Interceptor, Bruiser SUV, Hornet Bike, Hammer Armored, Undercover (robbers only see it on radar up close) |
 
-Wheels: Street, Slicks (fast on asphalt, terrible off it), Offroad, Drift, Monster. Kits: Nitro Tank, Turbo, Ram Plate, Spoiler, Light Frame.
+Wheels: Street, Slicks (fast on asphalt, terrible off it), Offroad, Drift, Monster.
+Robber kits: Nitro Tank, Turbo, **Ram Plate** (plow traffic out of the way like a cop), Spoiler, Light Frame.
+Cop kits: Nitro Tank, Turbo, Spoiler, Light Frame, Pursuit Chip. Cops don't need a Ram Plate because every cop car has a ram.
 
-Some exact combos are **tuned** and get bonus stats, for example Marlin GT + Slicks + Turbo (*Street King*), Zip Moped + Drift + Light Frame (*Alley Cat*), Bruiser SUV + Offroad + Ram Plate (*Bulldozer*). The garage shows the tuned combo for whichever body you pick.
+Some exact combos are **tuned** and get bonus stats, for example Marlin GT + Slicks + Turbo (*Street King*) or Interceptor + Slicks + Turbo (*Pursuit Special*). The garage shows the tuned combo for whichever body you pick.
+
+### Secret codes
+
+Ten codes are spray-painted around the city: 3 secret bodies, 3 secret wheels, 3 secret kits and 1 secret paint. Drive past fast and you only see a faint **?!** tag. Stop next to it to read the code. Enter codes in the lobby with the small **···** at the bottom. Secret parts break the stat budget, and both cops and robbers can use them. Unlocks are saved in your browser.
 
 ### Cops' ram cage
 
-Every cop car has a push bar. Drive into traffic and the cars get launched into the air and land as wrecks, while the cop keeps its speed. Hitting a robber shoves them sideways (lighter robbers fly further). Traffic pulls onto the sidewalk and stops when a cop gets close.
+Every cop car has a push bar. Drive into traffic and the cars get launched into the air and land as wrecks, while the cop keeps its speed. Robbers with a Ram Plate can plow traffic the same way, but they can't shove cops. Hitting a robber shoves them sideways (lighter robbers fly further). Traffic pulls onto the sidewalk and stops when a cop gets close.
 
 ### Power-ups
 

@@ -76,6 +76,14 @@ button.on{outline:3px solid #fff;outline-offset:2px}
 .gbar div{height:100%;border-radius:4px;background:linear-gradient(90deg,#7ff6ff,#ff4fa3)}
 .gdesc{font-size:12px;color:#d9cdf0;margin-top:6px;line-height:1.4}
 .gdesc em{color:#ffd166;font-style:normal}
+#secretBox{margin-top:8px;text-align:right;font-size:11px;color:#4b3a6e}
+#secretToggle{cursor:pointer;color:#4b3a6e;letter-spacing:.2em;padding:2px 6px;user-select:none}
+#secretToggle:hover{color:#7b67a3}
+#secretCount{margin-right:6px;color:#6a5a8e}
+#secretPanel{display:none;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}
+#secretPanel input{width:130px;padding:6px 8px;font-size:13px;text-transform:uppercase;letter-spacing:.15em;border-width:1px;background:#140832}
+#secretPanel button{padding:6px 10px;font-size:12px;box-shadow:none;background:#3a2466;color:#cbb7ee}
+#secretMsg{width:100%;text-align:right;font-weight:700;font-size:12px;min-height:14px}
 </style>
 </head>
 <body>
@@ -116,6 +124,8 @@ button.on{outline:3px solid #fff;outline-offset:2px}
           <div class="gr"><button class="gbtn" data-g="b" data-d="-1">◀</button><div class="gval"><small>BODY</small><span id="gB"></span></div><button class="gbtn" data-g="b" data-d="1">▶</button></div>
           <div class="gr"><button class="gbtn" data-g="w" data-d="-1">◀</button><div class="gval"><small>WHEELS</small><span id="gW"></span></div><button class="gbtn" data-g="w" data-d="1">▶</button></div>
           <div class="gr"><button class="gbtn" data-g="k" data-d="-1">◀</button><div class="gval"><small>KIT</small><span id="gK"></span></div><button class="gbtn" data-g="k" data-d="1">▶</button></div>
+          <div class="gr"><button class="gbtn" data-g="l" data-d="-1">◀</button><div class="gval"><small>LIVERY</small><span id="gL"></span></div><button class="gbtn" data-g="l" data-d="1">▶</button></div>
+          <div class="gr"><button class="gbtn" data-g="g" data-d="-1">◀</button><div class="gval"><small>UNDERGLOW</small><span id="gG"></span></div><button class="gbtn" data-g="g" data-d="1">▶</button></div>
           <div id="gCols" class="gcols"></div>
         </div>
       </div>
@@ -132,6 +142,8 @@ button.on{outline:3px solid #fff;outline-offset:2px}
     <div id="startHint" class="hint"></div>
     <div id="waitHost" class="wait">Waiting for the host to start…</div>
     <div class="row" style="margin-top:12px"><button id="leave" class="ghost">Leave</button></div>
+    <div id="secretBox"><span id="secretCount"></span><a id="secretToggle" title="">···</a>
+      <div id="secretPanel"><input id="secretIn" maxlength="12" placeholder="code" autocomplete="off"><button id="secretGo">OK</button><div id="secretMsg"></div></div></div>
   </div>
 </div>
 
