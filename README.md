@@ -43,6 +43,11 @@ GitHub Pages can only host files, so there is no game server. Players connect br
 
 - The **host's browser runs the match rules**: loot, arrests, jail, deliveries, timer and AI cops. If the host closes the tab, the match ends for everyone.
 - Each player drives their own car locally, so driving feels instant, and sends its position to the host 20 times a second. The host sends everyone a snapshot 15 times a second. That works out to about 5 KB/s per player.
+- Positions travel on a separate "fast" channel where a lost packet is just skipped. Joins, arrests and the match start/end go on a reliable channel, so they always arrive.
+- Other players' cars are drawn slightly in the past (about 0.15 s) using the time each position was recorded, so they move smoothly even when packets arrive unevenly.
+- Every player pings the host once a second (the ping shows at the top of the screen). Nobody is dropped unless they've been silent for 30 seconds.
+- If the host switches to another tab, the match keeps running in the background for everyone else.
+- If the frame rate drops, the game switches to lighter graphics automatically.
 - Traffic and pedestrians are scenery that each player simulates separately, so two players won't see the same civilian cars.
 - Up to 12 players per room.
 

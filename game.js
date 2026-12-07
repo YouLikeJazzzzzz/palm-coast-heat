@@ -2,10 +2,11 @@
 // Palm Coast Heat: Cops & Robbers. See README.md for how the multiplayer works.
 // ---- reused: setup+utils ----
 // ================= setup =================
+const FX={low:false};
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let VW=800,VH=600,DPR=1;
 const isTouch=('ontouchstart' in window)||navigator.maxTouchPoints>0;
-function resize(){DPR=Math.min(2,window.devicePixelRatio||1);VW=window.innerWidth;VH=window.innerHeight;cv.width=VW*DPR;cv.height=VH*DPR;cv.style.width=VW+'px';cv.style.height=VH+'px';}
+function resize(){DPR=FX.low?1:Math.min(2,window.devicePixelRatio||1);VW=window.innerWidth;VH=window.innerHeight;cv.width=VW*DPR;cv.height=VH*DPR;cv.style.width=VW+'px';cv.style.height=VH+'px';}
 window.addEventListener('resize',resize);resize();
 
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
@@ -266,9 +267,10 @@ function drawBuilding(b,night){
     if(b.kind==='pd'){ctx.fillStyle='#fff';ctx.fillText('SOLARA PD',rx+b.w/2,ry+b.h/2)}
     if(b.kind==='hosp'){ctx.fillStyle='#e63946';ctx.fillRect(rx+b.w/2-14,ry+b.h/2-48,28,96);ctx.fillRect(rx+b.w/2-48,ry+b.h/2-14,96,28)}
     if(b.kind==='garage'){ctx.fillStyle='#ffd166';ctx.fillText('DOCKSIDE',rx+b.w/2,ry+b.h/2-20);ctx.fillText('GARAGE',rx+b.w/2,ry+b.h/2+20)}}
-  if(night>0.2){ctx.strokeStyle=b.neon;ctx.globalAlpha=night*0.9;ctx.lineWidth=3;ctx.shadowColor=b.neon;ctx.shadowBlur=14;ctx.strokeRect(rx+3,ry+3,b.w-6,b.h-6);ctx.shadowBlur=0;ctx.globalAlpha=1}
+  if(night>0.2){ctx.strokeStyle=b.neon;ctx.globalAlpha=night*0.9;ctx.lineWidth=3;ctx.shadowColor=b.neon;ctx.shadowBlur=FX.low?0:14;ctx.strokeRect(rx+3,ry+3,b.w-6,b.h-6);ctx.shadowBlur=0;ctx.globalAlpha=1}
 }
 function drawTree(t){
+  if(FX.low){ctx.fillStyle='#35984d';circ(t.x,t.y,16*t.s);return}
   const k=0.03*t.s,ox=(t.x-cam.x)*k,oy=(t.y-cam.y)*k;
   ctx.strokeStyle='#7a5a3a';ctx.lineWidth=5*t.s;ctx.beginPath();ctx.moveTo(t.x,t.y);ctx.lineTo(t.x+ox,t.y+oy);ctx.stroke();
   const cx=t.x+ox,cy=t.y+oy;
@@ -347,7 +349,7 @@ const TUNE={
 // ---------------- shared state ----------------
 let mode='menu';                // menu | lobby | play | end
 let frame=0,muted=false,paused=false,mapOpen=false,showBoard=false;
-let gameMin=19*60;
+let gameMin=15*60;
 const player={x:0,y:0,a:0,car:null};
 let cars=[],peds=[],parts=[],skids=[];
 const cam={x:60*T,y:100*T,z:1,shake:0};
@@ -393,14 +395,22 @@ function placeMe(p){
 // =====================================================================
 //  NETWORK  (PeerJS: free public broker, data goes browser-to-browser)
 // =====================================================================
-const NET={peer:null,isHost:false,offline:false,code:null,conns:new Map(),hostConn:null,joinTimer:null,lastSt:0};
+const NET={peer:null,isHost:false,offline:false,code:null,conns:new Map(),uconns:new Map(),hostConn:null,hostU:null,joinTimer:null,lastSt:0,
+  ping:0,lastHostMsg:0,lastPing:0,hostOff:clockSync(),snapTs:0};
+// Two channels per player: a reliable one for things that must arrive (joins, arrests, start/end),
+// and a "fast" one for car positions, where a lost packet is simply skipped instead of holding up the rest.
+function clockSync(){return{off:null,s:[]}}
+function syncSample(o,srcT){const d=nowS()-srcT;o.s.push(d);if(o.s.length>40)o.s.shift();let m=1e9;for(const v of o.s)if(v<m)m=v;o.off=m}
+function srcNow(o){return o.off===null?0:nowS()-o.off}
 const PREFIX='pch-cnr-';
 function genCode(){const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=A[Math.random()*A.length|0];return s}
 function netAvailable(){return typeof Peer!=='undefined'}
 function sendHost(msg){if(NET.hostConn&&NET.hostConn.open)try{NET.hostConn.send(msg)}catch(e){}}
+function sendHostFast(msg){const u=NET.hostU;if(u&&u.open){try{u.send(msg);return}catch(e){}}sendHost(msg)}
 function broadcast(msg){for(const[,c]of NET.conns)if(c.conn.open)try{c.conn.send(msg)}catch(e){}}
+function broadcastFast(msg){for(const[k,c]of NET.conns){const u=NET.uconns.get(k);if(u&&u.open){try{u.send(msg);continue}catch(e){}}if(c.conn.open)try{c.conn.send(msg)}catch(e){}}}
 function sendTo(id,msg){for(const[,c]of NET.conns)if(c.id===id&&c.conn.open)try{c.conn.send(msg)}catch(e){}}
-function leaveNet(){try{if(NET.peer)NET.peer.destroy()}catch(e){}NET.peer=null;NET.conns.clear();NET.hostConn=null;NET.isHost=false;NET.offline=false;clearTimeout(NET.joinTimer)}
+function leaveNet(){try{if(NET.peer)NET.peer.destroy()}catch(e){}NET.peer=null;NET.conns.clear();NET.uconns.clear();NET.hostConn=null;NET.hostU=null;NET.isHost=false;NET.offline=false;NET.ping=0;NET.hostOff=clockSync();NET.snapTs=0;clearTimeout(NET.joinTimer)}
 
 function hostRoom(offline){
   leaveNet();NET.isHost=true;NET.offline=!!offline;me.id='H';
@@ -412,6 +422,13 @@ function hostRoom(offline){
     const peer=new Peer(PREFIX+NET.code,{debug:1});NET.peer=peer;
     peer.on('open',()=>{rebuildRoster();enterLobby()});
     peer.on('connection',conn=>{
+      if(conn.metadata&&conn.metadata.ch==='u'){   // a player's fast channel
+        NET.uconns.set(conn.peer,conn);
+        conn.on('data',d=>{const c=NET.conns.get(conn.peer);if(c)hostRecv(c.conn,d)});
+        conn.on('close',()=>{if(NET.uconns.get(conn.peer)===conn)NET.uconns.delete(conn.peer)});
+        conn.on('error',()=>{});
+        return;
+      }
       conn.on('data',d=>hostRecv(conn,d));
       conn.on('close',()=>hostDrop(conn));
       conn.on('error',()=>hostDrop(conn));
@@ -433,7 +450,10 @@ function joinRoom(code){
   NET.joinTimer=setTimeout(()=>{if(mode==='menu'){menuError('Could not reach room '+code+'. Check the code, or ask the host to make a new room.');leaveNet()}},15000);
   peer.on('open',()=>{
     const conn=peer.connect(PREFIX+code,{reliable:true,serialization:'json'});NET.hostConn=conn;
-    conn.on('open',()=>{sendHost({t:'hello',name:me.name,team:me.team,v:VERSION})});
+    conn.on('open',()=>{sendHost({t:'hello',name:me.name,team:me.team,v:VERSION});NET.lastHostMsg=nowS();
+      // second, unreliable channel for positions
+      try{const u=peer.connect(PREFIX+code,{reliable:false,serialization:'json',metadata:{ch:'u'}});NET.hostU=u;u.on('data',d=>clientRecv(d));u.on('error',()=>{});u.on('close',()=>{if(NET.hostU===u)NET.hostU=null})}catch(e){}
+    });
     conn.on('data',d=>clientRecv(d));
     conn.on('close',()=>{if(mode!=='menu'){toMenu('The host left the game.')}});
     conn.on('error',()=>{});
@@ -485,7 +505,12 @@ function hostRecv(conn,d){
   }
   if(!p)return;
   p.seen=nowS();
-  if(d.t==='st'){p.x=+d.x||0;p.y=+d.y||0;p.a=+d.a||0;p.s=+d.s||0;p.b=d.b?1:0;p.buf.push({t:nowS(),x:p.x,y:p.y,a:p.a,s:p.s});if(p.buf.length>12)p.buf.shift();return}
+  if(d.t==='ping'){try{conn.send({t:'pong',c:d.c,h:nowS()})}catch(e){}return}
+  if(d.t==='st'){
+    const ct=+d.ct||0;if(ct&&p.lastCt&&ct<=p.lastCt)return;   // late/out-of-order packet: skip it
+    p.lastCt=ct;p.x=+d.x||0;p.y=+d.y||0;p.a=+d.a||0;p.s=+d.s||0;p.b=d.b?1:0;
+    if(!p.sync)p.sync=clockSync();if(ct)syncSample(p.sync,ct);
+    p.buf.push({t:ct||nowS(),x:p.x,y:p.y,a:p.a,s:p.s});if(p.buf.length>16)p.buf.shift();return}
   if(d.t==='team'&&HS.phase!=='play'){const want=d.team==='cop'?'cop':'rob';if(canJoinTeam(p.id,want)){p.team=want;rebuildRoster()}else sendTo(p.id,{t:'note',text:'Teams would be uneven. Ask someone to switch.'});return}
   if(d.t==='name'){p.name=String(d.name||p.name).slice(0,14);rebuildRoster();return}
 }
@@ -503,7 +528,7 @@ function hostStart(){
   HS.phase='play';HS.clock=0;HS.time=HS.settings.len;HS.bank=0;HS.winner=null;HS.meters={};HS.loot=[];
   const robs=humans().filter(p=>p.team==='rob').length;
   HS.goal=4000+robs*2500;
-  for(const p of HS.players.values()){p.loot=0;p.jailUntil=0;p.ghostUntil=0;p.dollars=0;p.arrests=0;p.busts=0}
+  for(const p of HS.players.values()){p.loot=0;p.jailUntil=0;p.ghostUntil=0;p.dollars=0;p.arrests=0;p.busts=0;p.seen=nowS();p.buf=[];p.lastCt=0}
   HS.bots=[];for(let i=0;i<HS.settings.bots;i++){const sp=copSpawn(humans().filter(p=>p.team==='cop').length+i);const c=makeTeamCar('cop','B'+i,sp.x,sp.y,0);c.easy=false;c.max=TUNE.copMax*0.86;c.ai='bot';c.mode='start';HS.bots.push({id:'B'+i,name:BOT_NAMES[i%4],car:c,arrests:0,boost:1,bst:0})}
   moveZone(true);
   while(HS.loot.length<TUNE.lootActive)spawnLoot();
@@ -539,7 +564,7 @@ function hostTick(dt){
   // the host's own car
   const hp=HS.players.get('H');if(myCar){hp.x=myCar.x;hp.y=myCar.y;hp.a=myCar.a;hp.s=myCar.spd;hp.b=boosting?1:0}
   // drop players who stopped talking
-  for(const p of [...HS.players.values()])if(p.id!=='H'&&nowS()-p.seen>12){say(p.name+' timed out','#aaa');for(const[k,c]of NET.conns)if(c.id===p.id){try{c.conn.close()}catch(e){}NET.conns.delete(k)}HS.players.delete(p.id);rebuildRoster()}
+  for(const p of [...HS.players.values()])if(p.id!=='H'&&nowS()-p.seen>30){say(p.name+' timed out','#aaa');for(const[k,c]of NET.conns)if(c.id===p.id){try{c.conn.close()}catch(e){}NET.conns.delete(k)}HS.players.delete(p.id);rebuildRoster()}
   const robs=[...HS.players.values()].filter(p=>p.team==='rob');
   const cops=copsList();
   // AI cops
@@ -584,16 +609,19 @@ function hostTick(dt){
   if(HS.bank>=HS.goal)hostEnd('rob');
   else if(HS.time<=0)hostEnd('cop');
   // snapshot
-  HS.snapT-=dt;if(HS.snapT<=0){HS.snapT=4;const s=makeSnap();applySnap(s);if(!NET.offline)broadcast(s)}
+  HS.lastTickAt=nowS();
+  HS.snapT-=dt;if(HS.snapT<=0){HS.snapT=4;const s=makeSnap();applySnap(s);if(!NET.offline)broadcastFast(s)}
 }
 function makeSnap(){
   const ps=[];
   for(const p of HS.players.values()){
     const f=(p.b?1:0)|(p.loot?2:0)|(p.ghostUntil>HS.clock?4:0)|(p.jailUntil>HS.clock?8:0);
-    ps.push([p.id,Math.round(p.x),Math.round(p.y),+p.a.toFixed(2),+(+p.s).toFixed(1),f,p.loot||0,p.jailUntil>HS.clock?Math.ceil(p.jailUntil-HS.clock):0])}
-  for(const b of HS.bots){const c=b.car;ps.push([b.id,Math.round(c.x),Math.round(c.y),+c.a.toFixed(2),+c.spd.toFixed(1),b.bst>0?1:0,0,0])}
+    // pt = when this position was really recorded, on the host's clock (not when the snapshot went out)
+    const pt=(p.id!=='H'&&p.sync&&p.sync.off!==null&&p.lastCt)?p.lastCt+p.sync.off:nowS();
+    ps.push([p.id,Math.round(p.x),Math.round(p.y),+p.a.toFixed(2),+(+p.s).toFixed(1),f,p.loot||0,p.jailUntil>HS.clock?Math.ceil(p.jailUntil-HS.clock):0,+pt.toFixed(3)])}
+  for(const b of HS.bots){const c=b.car;ps.push([b.id,Math.round(c.x),Math.round(c.y),+c.a.toFixed(2),+c.spd.toFixed(1),b.bst>0?1:0,0,0,+nowS().toFixed(3)])}
   const m={};for(const k in HS.meters)if(HS.meters[k]>0.02)m[k]=+HS.meters[k].toFixed(2);
-  return{t:'s',ps,L:HS.loot.map(l=>[l.id,Math.round(l.x),Math.round(l.y),l.v]),z:[Math.round(HS.zone.x),Math.round(HS.zone.y),Math.ceil(HS.zoneT)],tl:Math.max(0,Math.ceil(HS.time)),bk:HS.bank,gl:HS.goal,m}
+  return{t:'s',ts:+nowS().toFixed(3),ps,L:HS.loot.map(l=>[l.id,Math.round(l.x),Math.round(l.y),l.v]),z:[Math.round(HS.zone.x),Math.round(HS.zone.y),Math.ceil(HS.zoneT)],tl:Math.max(0,Math.ceil(HS.time)),bk:HS.bank,gl:HS.goal,m}
 }
 function hostEnd(winner){
   if(HS.phase!=='play')return;HS.phase='end';HS.winner=winner;rebuildRoster();
@@ -634,12 +662,14 @@ function botUpdate(b,robs,dt){
 // =====================================================================
 function clientRecv(d,local){
   if(!d||typeof d!=='object')return;
+  if(!local)NET.lastHostMsg=nowS();
+  if(d.t==='pong'){NET.ping=Math.round((nowS()-d.c)*1000);return}
   if(d.t==='welcome'){clearTimeout(NET.joinTimer);me.id=d.id;me.team=d.team;NET.code=d.code;enterLobby();return}
   if(d.t==='full'){menuError('That room is full (12 players).');leaveNet();return}
   if(d.t==='note'){say(d.text,'#ffb3b3');return}
   if(d.t==='roster'){roster=d.ps;settings=d.set||settings;const mine=roster.find(p=>p.id===me.id);if(mine)me.team=mine.team;if(mode==='lobby')renderLobby();if(d.phase==='play'&&mode==='lobby'&&!NET.isHost){/* wait for start */}return}
   if(d.t==='start'){startLocal(d.spawn,d.len);return}
-  if(d.t==='s'){if(!NET.isHost||local)applySnap(d);return}
+  if(d.t==='s'){if(NET.isHost&&!local)return;if(!local){if(d.ts<=NET.snapTs)return;NET.snapTs=d.ts;syncSample(NET.hostOff,d.ts)}applySnap(d);return}
   if(d.t==='ev'){if(!NET.isHost)applyEvent(d.e);return}
   if(d.t==='end'){endInfo=d;mode='end';showEnd();return}
   if(d.t==='lobby'){endInfo=null;enterLobby();return}
@@ -651,11 +681,11 @@ function startLocal(spawn,len){
   big(me.team==='cop'?'YOU ARE A COP':'YOU ARE A ROBBER',me.team==='cop'?'Cuff robbers. Stop the money.':'Grab loot. Drive it to the green zone.',me.team==='cop'?'#4da3ff':'#ff4fa3');
 }
 function applySnap(s){
-  const t=nowS();
+  const t=nowS(),st=s.ts||t;
   const seen=new Set();
   for(const p of s.ps){
-    const [id,x,y,a,sp,f,loot,j]=p;seen.add(id);
-    if(NET.isHost&&String(id)[0]==='B')continue; // the host draws its own AI cops directly
+    const [id,x,y,a,sp,f,loot,j,pt]=p;seen.add(id);
+    if(NET.isHost&&id!==me.id)continue; // the host draws other players straight from their own reports
     if(id===me.id){
       const wasJail=jailedLocal;
       if(j>0&&!jailedLocal){jailedLocal=true;const i=roster.findIndex(q=>q.id===me.id);const js=jailSpot(i<0?0:i);myCar.x=js.x;myCar.y=js.y;myCar.a=js.a;myCar.vx=myCar.vy=myCar.spd=0;cam.x=js.x;cam.y=js.y}
@@ -667,9 +697,10 @@ function applySnap(s){
     let r=remote.get(id);
     if(!r){const team=teamOf(id)||(String(id)[0]==='B'?'cop':'rob');r={id,team,buf:[],car:makeTeamCar(team,id,x,y,a)};r.car.ai='remote';remote.set(id,r)}
     r.team=teamOf(id)||r.team;r.flags=f;r.loot=loot;r.jail=j;
-    r.buf.push({t,x,y,a,s:sp});if(r.buf.length>10)r.buf.shift();
+    const smp=pt||st;const lastS=r.buf[r.buf.length-1];
+    if(!lastS||smp>lastS.t){r.buf.push({t:smp,x,y,a,s:sp});if(r.buf.length>16)r.buf.shift()}   // same sample sent twice: keep one
   }
-  for(const id of [...remote.keys()])if(!seen.has(id))remote.delete(id);
+  if(!NET.isHost)for(const id of [...remote.keys()])if(!seen.has(id))remote.delete(id);
   G={loot:s.L.map(l=>({id:l[0],x:l[1],y:l[2],v:l[3]})),zone:{x:s.z[0],y:s.z[1],t:s.z[2]},time:s.tl,bank:s.bk,goal:s.gl,meters:s.m||{}};
 }
 function applyEvent(e){
@@ -733,7 +764,7 @@ function axes(){let x=(K('KeyD')||K('ArrowRight')?1:0)-(K('KeyA')||K('ArrowLeft'
 //  UPDATE
 // =====================================================================
 function interp(r,t){
-  const b=r.buf;if(!b.length)return null;
+  const b=r.buf||r;if(!b.length)return null;
   if(b.length===1||t<=b[0].t)return b[0];
   for(let i=b.length-1;i>0;i--){const a=b[i-1],c=b[i];if(t>=a.t){if(t>=c.t){const k=Math.min(0.25,t-c.t);return{x:c.x+Math.cos(c.a)*c.s*k*FPS,y:c.y+Math.sin(c.a)*c.s*k*FPS,a:c.a,s:c.s}}const u=(t-a.t)/Math.max(1e-3,c.t-a.t);return{x:a.x+(c.x-a.x)*u,y:a.y+(c.y-a.y)*u,a:a.a+angDiff(a.a,c.a)*u,s:a.s+(c.s-a.s)*u}}}
   return b[b.length-1];
@@ -743,9 +774,15 @@ function update(dt){
   feed.forEach(f=>f.t-=dt);feed=feed.filter(f=>f.t>0);if(bigMsg){bigMsg.t-=dt;if(bigMsg.t<=0)bigMsg=null}
   if(mode!=='play'||!myCar)return;
   const t=nowS();
-  // remote players: interpolate ~120 ms behind
+  // other players are drawn ~120 ms in the past on the sender's own clock, so uneven packet timing doesn't make them jerk
   rcars=[];
-  for(const[,r]of remote){const s=interp(r,t-0.12);if(!s)continue;const c=r.car;c.x=s.x;c.y=s.y;c.a=s.a;c.spd=s.s;c.vx=Math.cos(s.a)*s.s;c.vy=Math.sin(s.a)*s.s;c.boosting=!!(r.flags&1);c.hasLoot=!!(r.flags&2);c.ghost=!!(r.flags&4);c.jailed=!!(r.flags&8);c.pid=r.id;c.team=r.team;rcars.push(c);
+  if(NET.isHost&&HS){
+    for(const p of HS.players.values()){if(p.id==='H')continue;let r=remote.get(p.id);
+      if(!r){r={id:p.id,team:p.team,buf:p.buf,car:makeTeamCar(p.team,p.id,p.x,p.y,p.a)};r.car.ai='remote';remote.set(p.id,r)}
+      r.buf=p.buf;r.team=p.team;r.flags=(p.b?1:0)|(p.loot?2:0)|(p.ghostUntil>HS.clock?4:0)|(p.jailUntil>HS.clock?8:0);r.at=p.sync?srcNow(p.sync):t}
+    for(const id of [...remote.keys()])if(!HS.players.has(id))remote.delete(id);
+  }
+  for(const[,r]of remote){const s=interp(r,NET.isHost?r.at-0.13:srcNow(NET.hostOff)-0.17);if(!s)continue;const c=r.car;c.x=s.x;c.y=s.y;c.a=s.a;c.spd=s.s;c.vx=Math.cos(s.a)*s.s;c.vy=Math.sin(s.a)*s.s;c.boosting=!!(r.flags&1);c.hasLoot=!!(r.flags&2);c.ghost=!!(r.flags&4);c.jailed=!!(r.flags&8);c.pid=r.id;c.team=r.team;rcars.push(c);
     if(c.boosting&&R()<0.6)boostFlame(c)}
   // host-side bots are drawn from their real cars on the host
   if(NET.isHost&&HS)for(const b of HS.bots){const c=b.car;c.pid=b.id;c.team='cop';c.boosting=b.bst>0;if(!rcars.includes(c))rcars.push(c);remote.delete(b.id)}
@@ -807,7 +844,7 @@ function update(dt){
   cars=cars.filter(c=>{if(c.parked)return true;const d=hyp(c.x-myCar.x,c.y-myCar.y);return d<vr+1000});
   peds=peds.filter(p=>hyp(p.x-myCar.x,p.y-myCar.y)<vr+900&&!(p.dead<0));
   // send my state to the host
-  if(!NET.isHost&&t-NET.lastSt>0.05){NET.lastSt=t;sendHost({t:'st',x:Math.round(myCar.x),y:Math.round(myCar.y),a:+myCar.a.toFixed(3),s:+myCar.spd.toFixed(2),b:boosting?1:0})}
+  if(!NET.isHost&&t-NET.lastSt>0.05){NET.lastSt=t;sendHostFast({t:'st',ct:+t.toFixed(3),x:Math.round(myCar.x),y:Math.round(myCar.y),a:+myCar.a.toFixed(3),s:+myCar.spd.toFixed(2),b:boosting?1:0})}
   // camera
   const sp=hyp(myCar.vx,myCar.vy);
   const tz=Math.max(0.55,Math.min(1.15,Math.min(VW,VH)/720))*clamp(0.95-sp*0.03,0.5,1);
@@ -883,7 +920,8 @@ function render(){
   // name tags above the roofs so you can always find people
   for(const c of rcars){if(!inView(c.x,c.y,60))continue;const nm=nameOf(c.pid)+(c.jailed?' (jail)':'');drawTag(c,nm,c.team==='cop'?'#9cc8ff':'#ff9fd0')}
   if(sun>0){ctx.fillStyle=`rgba(255,110,70,${sun*0.13})`;ctx.fillRect(x0,y0,x1-x0,y1-y0)}
-  if(night>0.02){
+  if(night>0.02&&FX.low){ctx.fillStyle=`rgba(12,8,48,${night*0.4})`;ctx.fillRect(x0,y0,x1-x0,y1-y0)}
+  else if(night>0.02){
     ctx.fillStyle=`rgba(12,8,48,${night*0.55})`;ctx.fillRect(x0,y0,x1-x0,y1-y0);
     ctx.globalCompositeOperation='lighter';
     const g0=nodeNear(x0,y0),g1=nodeNear(x1,y1);for(let gi=g0.gi;gi<=g1.gi;gi++)for(let gj=g0.gj;gj<=g1.gj;gj++){const n=NC(gi,gj);if(!inView(n.x,n.y,200))continue;for(const[dx,dy]of[[-1,-1],[1,1]]){const lx=n.x+dx*T*1.1,ly=n.y+dy*T*1.1;const g=ctx.createRadialGradient(lx,ly,0,lx,ly,150);g.addColorStop(0,`rgba(255,190,110,${0.28*night})`);g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.fillRect(lx-150,ly-150,300,300)}}
@@ -939,6 +977,7 @@ function drawHUD(){
   const cop=me.team==='cop';
   ctx.textAlign='right';ctx.textBaseline='top';ctx.font=`${sm?16:20}px Bungee,sans-serif`;ctx.fillStyle=cop?'#4da3ff':'#ff4fa3';ctx.fillText(cop?'COP':'ROBBER',VW-16,14);
   ctx.font='600 12px Inter,sans-serif';ctx.fillStyle='#ddd';ctx.fillText(me.name+(NET.offline?' · practice':' · room '+NET.code),VW-16,sm?34:40);
+  {const pg=NET.isHost?'host':(NET.ping?NET.ping+'ms':'…');ctx.font='600 11px Inter,sans-serif';ctx.fillStyle=!NET.isHost&&NET.ping>200?'#ff9a9a':'#9a8fb5';ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText((NET.offline?'':'ping '+pg+' · ')+fpsShow+' fps',VW/2,sm?86:100);ctx.textAlign='right'}
   const mph=myCar?Math.round(Math.abs(myCar.spd)*9):0;
   ctx.font=`${sm?18:24}px Bungee,sans-serif`;ctx.fillStyle='#fff';ctx.fillText(mph+' MPH',VW-16,sm?52:60);
   {const bw=sm?120:170,bx=VW-16-bw,by=sm?78:92;ctx.fillStyle='rgba(10,5,30,.7)';rr(bx,by,bw,14,7);ctx.fill();
@@ -975,7 +1014,7 @@ function drawHUD(){
   // arrow to the objective
   const ob=objective();
   if(ob&&myCar){const z=cam.z,sx2=VW/2+(ob.x-cam.x)*z,sy2=VH/2+(ob.y-cam.y)*z;const dist=Math.round(hyp(ob.x-myCar.x,ob.y-myCar.y)/T*4);
-    if(sx2<30||sy2<30||sx2>VW-30||sy2>VH-30){const a=Math.atan2(sy2-VH/2,sx2-VW/2);const m=56;const ex=clamp(VW/2+Math.cos(a)*VW,m,VW-m),ey=clamp(VH/2+Math.sin(a)*VH,m,VH-m);
+    if(sx2<30||sy2<30||sx2>VW-30||sy2>VH-30){const a=Math.atan2(sy2-VH/2,sx2-VW/2);const m=56;const ex=clamp(VW/2+Math.cos(a)*VW,m,VW-m),ey=clamp(VH/2+Math.sin(a)*VH,(sm?150:170),VH-m);
       ctx.save();ctx.translate(ex,ey);ctx.rotate(a);ctx.fillStyle=ob.col;ctx.strokeStyle='#000';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(18,0);ctx.lineTo(-10,-13);ctx.lineTo(-4,0);ctx.lineTo(-10,13);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
       ctx.fillStyle=ob.col;ctx.font='700 11px Inter,sans-serif';ctx.textAlign='center';ctx.textBaseline='top';ctx.shadowBlur=4;ctx.fillText(ob.label+' '+dist+'m',clamp(ex,60,VW-60),clamp(ey+18,0,VH-14));ctx.shadowBlur=0}}
   // big centre messages
@@ -1066,11 +1105,29 @@ function wireMenus(){
 }
 
 // =====================================================================
+//  KEEPALIVE + BACKGROUND TABS
+//  Browsers pause animation in hidden tabs. A tiny worker timer keeps the host's match running
+//  (and everyone's keepalive pings going) while the tab is in the background.
+// =====================================================================
+function bgTick(){
+  const t=nowS();
+  if(!NET.isHost&&NET.hostConn&&NET.hostConn.open&&t-NET.lastPing>1){NET.lastPing=t;sendHost({t:'ping',c:+t.toFixed(3)})}
+  if(!NET.isHost&&NET.hostConn&&mode!=='menu'&&NET.lastHostMsg&&t-NET.lastHostMsg>20)toMenu('Lost connection to the host.');
+  if(NET.isHost&&HS&&HS.phase==='play'){const since=t-(HS.lastTickAt||t);if(since>0.15){let left=Math.min(since,5)*FPS;while(left>0){const d=Math.min(2.5,left);hostTick(d);left-=d}}}
+}
+try{const src='let iv=null;onmessage=e=>{clearInterval(iv);iv=setInterval(()=>postMessage(0),e.data)}';
+  const wk=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));wk.onmessage=bgTick;wk.postMessage(100)}
+catch(e){setInterval(bgTick,100)}
+
+// =====================================================================
 //  LOOP
 // =====================================================================
 let last=performance.now();
+let ftAvg=16,lowT=0,fpsShow=60;
 function loop(now){
-  const dt=Math.min(2.5,(now-last)/16.667);last=now;
+  const ms=now-last;const dt=Math.min(2.5,ms/16.667);last=now;
+  if(ms<250){ftAvg+=(ms-ftAvg)*0.05;fpsShow=Math.round(1000/Math.max(1,ftAvg))}
+  if(!FX.low&&mode==='play'&&ftAvg>24){lowT+=ms;if(lowT>3000){FX.low=true;resize();say('Lowered graphics to keep the game smooth','#aaa')}}else lowT=0;
   try{
     if(!(paused&&NET.offline)&&!(mapOpen&&NET.offline)){if(NET.isHost&&HS)hostTick(dt);update(dt)}
     if(mode==='play'||mode==='end')render();else renderBackdrop(dt);
