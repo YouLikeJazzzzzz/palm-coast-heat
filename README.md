@@ -5,6 +5,8 @@ An online top-down cops-and-robbers driving game set in Port Solara, a neon beac
 
 ## How to play
 
+Press **Play** on the main menu. Pick a public lobby from the list, create your own (public or private), join a private one with its code, or practice solo. **Settings** has volume, camera distance, graphics, speed units, screen shake and more.
+
 1. Open the game, type a name and press **Host a game**. You get a 5-letter room code.
 2. Send friends the code, or press **Copy invite link** and send that.
 3. Everyone picks **Cops** or **Robbers**. Teams can't be more than one player apart.
@@ -51,7 +53,11 @@ Some exact combos are **tuned** and get bonus stats, for example Marlin GT + Sli
 
 ### Secret codes
 
-Ten codes are spray-painted around the city: 3 secret bodies, 3 secret wheels, 3 secret kits and 1 secret paint. Drive past fast and you only see a faint **?!** tag. Stop next to it to read the code. Enter codes in the lobby with the small **···** at the bottom. Secret parts break the stat budget, and both cops and robbers can use them. Unlocks are saved in your browser.
+30 codes are spray-painted around the maps: the original 10 on Port Solara, and 5 on each other map that fit the place (a royal limo in the Altstadt castle, a snowplow on the frozen lake, a dune buggy in the canyon, a Sasquatch at the end of a hidden forest trail...). Drive past fast and you only see a faint **?!** tag. Stop next to it to read the code. Enter codes in the lobby with the small **···** at the bottom. Secret parts break the stat budget, and both cops and robbers can use them. Unlocks are saved in your browser.
+
+### Ramps, boost pads and props
+
+Every map has jump ramps and glowing boost pads on the roads. Frostpine has a giant ski jump and Dust Springs has dirt jumps in the dunes. The four new maps are lined with things to smash: café tables and barrels in Altstadt, snowmen and ice blocks in Frostpine, oil barrels and cones in Dust Springs, hay bales and log piles in Timberline. Deer and bears wander Timberline and run from cars.
 
 ### Cops' ram cage
 

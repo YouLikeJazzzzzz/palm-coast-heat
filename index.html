@@ -85,6 +85,23 @@ button.on{outline:3px solid #fff;outline-offset:2px}
 #secretPanel button{padding:6px 10px;font-size:12px;box-shadow:none;background:#3a2466;color:#cbb7ee}
 #secretMsg{width:100%;text-align:right;font-weight:700;font-size:12px;min-height:14px}
 .mapname{text-align:center;font-family:Bungee,sans-serif;color:#ffd166;font-size:14px;margin-top:12px;letter-spacing:.05em}
+.pghead{display:flex;align-items:center;gap:12px;font-family:Bungee,sans-serif;font-size:18px;color:#ffd166;margin-bottom:4px}
+.back{width:auto!important;padding:6px 12px!important;font-size:13px!important}
+.mini{padding:4px 10px!important;font-size:12px!important;width:auto!important}
+.lobhead{display:flex;justify-content:space-between;align-items:flex-end}
+.loblist{max-height:230px;overflow:auto;background:rgba(255,255,255,.04);border:2px solid #3a2466;border-radius:10px;padding:4px}
+.lobrow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px}
+.lobrow:nth-child(odd){background:rgba(255,255,255,.04)}
+.lobrow .ln{flex:1;min-width:0}.lobrow .ln b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lobrow .ln small{color:#bba9d9;font-size:12px}
+.lobrow button{flex:0 0 auto;padding:8px 14px;font-size:14px}
+.lobempty{color:#7b67a3;text-align:center;padding:18px 8px;font-size:14px}
+.seg{display:flex;border:2px solid #3a2466;border-radius:10px;overflow:hidden}
+.segb{flex:1;border-radius:0;background:transparent;color:#cbb7ee;box-shadow:none;font-size:13px;padding:8px 6px}
+.segb.on{background:#7ff6ff;color:#14002e;outline:none}
+input[type=range]{padding:0;border:0;background:transparent;accent-color:#ff4fa3;height:28px}
+label b{color:#ffd166;float:right}
+.setnote{font-size:12px;color:#7b67a3;text-align:center;margin-top:14px}
 </style>
 </head>
 <body>
@@ -94,19 +111,54 @@ button.on{outline:3px solid #fff;outline-offset:2px}
   <div class="card">
     <h1>PALM COAST HEAT</h1>
     <div class="sub">COPS &amp; ROBBERS</div>
-    <label for="name">Your name</label>
-    <input id="name" maxlength="14" placeholder="e.g. Jazz" autocomplete="off">
-    <div class="row" style="margin-top:16px"><button id="hostBtn" class="pink big">Host a game</button></div>
-    <div class="or">— OR JOIN A FRIEND —</div>
-    <div class="row"><input id="joinCode" maxlength="5" placeholder="ROOM CODE" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800"><button id="joinBtn" class="blue" style="flex:0 0 120px">Join</button></div>
-    <div class="row" style="margin-top:14px"><button id="soloBtn" class="ghost">Practice solo vs AI cops</button></div>
-    <div id="menuMsg" class="msg"></div>
-    <div class="rules">
-      Five maps: <b>Port Solara</b>, <b>Altstadt</b>, <b>Frostpine</b>, <b>Dust Springs</b> and <b>Timberline</b>. The host picks one in the lobby.<br>
-      <b>Robbers</b> grab money bags around the city and drive them to the green <b>drop-off zone</b>. Hit the money goal before time runs out to win.<br>
-      <b>Cops</b> stay close to a robber for about a second to cuff them. Cuffed robbers lose their bag and go to jail, unless a teammate drives into the jail and breaks them out.<br>
-      Every car has <b>boost</b> (Shift, or the BOOST button on phones). Drive through <b>? crates</b> for power-ups (E to use). Cops have a <b>ram cage</b> that sends traffic flying. Build your ride in the lobby garage: some body + wheels + kit combos are <b>tuned</b> for bonus stats. WASD or arrows to drive, Space to drift, N for the city map, Tab for scores.
+    <!-- main menu -->
+    <div id="pgMain" class="pg">
+      <button id="playBtn" class="pink big">PLAY</button>
+      <button id="setBtn" class="blue big" style="margin-top:12px">SETTINGS</button>
+      <button id="howBtn" class="ghost" style="margin-top:12px;width:100%">How to play</button>
+      <div id="howBox" class="rules" style="display:none">
+        Five maps: <b>Port Solara</b>, <b>Altstadt</b>, <b>Frostpine</b>, <b>Dust Springs</b> and <b>Timberline</b>. The host picks one in the lobby.<br>
+        <b>Robbers</b> grab money bags around the city and drive them to the green <b>drop-off zone</b>. Hit the money goal before time runs out to win.<br>
+        <b>Cops</b> get close to a robber to cuff them: half a second when they're stopped, a bit longer if they're moving, and ramming them fills the cuff meter fast. Cuffed robbers lose their bag and go to jail, unless a teammate drives into the jail and breaks them out.<br>
+        Every car has <b>boost</b> (Shift). Hit <b>boost pads</b> and <b>ramps</b>, smash through props, and drive through <b>? crates</b> for power-ups (E). Cops have a <b>ram cage</b> that sends traffic flying. Secret codes are hidden on every map: slow down and look around.<br>
+        WASD or arrows to drive, Space to drift, N for the city map, Tab for scores.
+      </div>
     </div>
+    <!-- play: lobby list, create, join, practice -->
+    <div id="pgPlay" class="pg" style="display:none">
+      <div class="pghead"><button id="playBack" class="ghost back">◀ Back</button><span>PLAY</span></div>
+      <label for="name">Your name</label>
+      <input id="name" maxlength="14" placeholder="e.g. Jazz" autocomplete="off">
+      <div class="lobhead"><label>Public lobbies</label><button id="lobRefresh" class="ghost mini">Refresh</button></div>
+      <div id="lobList" class="loblist"><div class="lobempty">Looking for lobbies…</div></div>
+      <label>Create a lobby</label>
+      <div class="row"><input id="roomName" maxlength="24" placeholder="Lobby name" autocomplete="off">
+        <div class="seg" style="flex:0 0 170px"><button id="pubBtn" class="segb on">Public</button><button id="privBtn" class="segb">Private</button></div></div>
+      <div class="row" style="margin-top:10px"><button id="hostBtn" class="pink big">Create lobby</button></div>
+      <label>Join a private lobby</label>
+      <div class="row"><input id="joinCode" maxlength="5" placeholder="ROOM CODE" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800"><button id="joinBtn" class="blue" style="flex:0 0 120px">Join</button></div>
+      <div class="row" style="margin-top:14px"><button id="soloBtn" class="ghost">Practice solo vs AI cops</button></div>
+    </div>
+    <!-- settings -->
+    <div id="pgSet" class="pg" style="display:none">
+      <div class="pghead"><button id="setBack" class="ghost back">◀ Back</button><span>SETTINGS</span></div>
+      <label for="sVol">Volume <b id="sVolV"></b></label><input id="sVol" type="range" min="0" max="100" step="5">
+      <label for="sZoom">Camera distance <b id="sZoomV"></b></label><input id="sZoom" type="range" min="70" max="140" step="5">
+      <div class="row">
+        <div><label for="sGfx">Graphics</label><select id="sGfx"><option value="auto">Auto</option><option value="high">High</option><option value="low">Low (faster)</option></select></div>
+        <div><label for="sUnits">Speed units</label><select id="sUnits"><option value="mph">MPH</option><option value="kmh">KM/H</option></select></div>
+      </div>
+      <div class="row">
+        <div><label for="sShake">Screen shake</label><select id="sShake"><option value="1">On</option><option value="0.4">Light</option><option value="0">Off</option></select></div>
+        <div><label for="sNames">Player names</label><select id="sNames"><option value="1">Show</option><option value="0">Hide</option></select></div>
+      </div>
+      <div class="row">
+        <div><label for="sSnow">Weather effects</label><select id="sSnow"><option value="1">On</option><option value="0">Off</option></select></div>
+        <div><label for="sHints">Control hints</label><select id="sHints"><option value="1">Show</option><option value="0">Hide</option></select></div>
+      </div>
+      <div class="setnote">Settings are saved in this browser.</div>
+    </div>
+    <div id="menuMsg" class="msg"></div>
   </div>
 </div>
 
@@ -135,8 +187,12 @@ button.on{outline:3px solid #fff;outline-offset:2px}
       <div id="gDesc" class="gdesc"></div>
     </div>
     <div id="mapName" class="mapname"></div>
+    <div id="lobTitle" class="mapname" style="color:#7ff6ff"></div>
     <div id="hostOpts">
-      <div><label for="mapSel">Map</label><select id="mapSel"></select></div>
+      <div class="row">
+        <div><label for="mapSel">Map</label><select id="mapSel"></select></div>
+        <div style="flex:0 0 150px"><label for="visSel">Lobby</label><select id="visSel"><option value="1">Public</option><option value="0">Private</option></select></div>
+      </div>
       <div class="row">
         <div><label for="lenSel">Match length</label><select id="lenSel"><option value="240">4 minutes</option><option value="360">6 minutes</option><option value="600">10 minutes</option></select></div>
         <div><label for="botSel">AI cops</label><select id="botSel"><option value="0">None</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></div>
