@@ -394,6 +394,8 @@ const MODELS=[
   {n:'Roadrunner',max:10,L:58,W:26,sp:'runner',cols:['#7f5af0']},
   {n:'Sasquatch',max:10,L:72,W:40,sp:'squatch',cols:['#6b4423']},
   {n:'Ranger 4x4',max:10,L:56,W:30,sp:'jeep',cols:['#6a994e']},
+  {n:'Rhino Tank',max:10,L:78,W:44,sp:'tank',cols:['#4b5320']},
+  {n:'Warhound',max:10,L:64,W:34,sp:'humvee',cols:['#5a5a3c']},
 ];
 const RADIO=['SUNSET FM 98.7','BASS COAST 104.1','LA PALMA 91.3','TALK SOLARA AM','RETROWAVE 88.8','GULF STREAM JAZZ'];
 let cid=0;
@@ -445,6 +447,7 @@ function carHits(c,x,y){const ca=Math.cos(c.a),sa=Math.sin(c.a),hl=c.L/2-2,hw=c.
   for(const[lx,ly]of[[hl,hw],[hl,-hw],[-hl,hw],[-hl,-hw],[hl,0],[-hl,0],[0,hw],[0,-hw]])if(solid(x+ca*lx-sa*ly,y+sa*lx+ca*ly))return true;return false}
 function moveCar(c,dt){
   const nx=c.x+c.vx*dt,ny=c.y+c.vy*dt;
+  if(c.noclip){c.x=clamp(nx,10*T,W*T-20);c.y=clamp(ny,20,H*T-20);return false}
   if(!carHits(c,nx,ny)){c.x=nx;c.y=ny;return false}
   const sp=hyp(c.vx,c.vy);let slid=false;
   if(!carHits(c,nx,c.y)){c.x=nx;c.vy*=c.easy?0:-0.25;slid=true}else if(!carHits(c,c.x,ny)){c.y=ny;c.vx*=c.easy?0:-0.25;slid=true}else{c.vx*=-0.3;c.vy*=-0.3;
@@ -518,8 +521,9 @@ function civUpdate(c,dt){
 }
 // ---- reused: draw ----
 // ================= drawing =================
-function nightLevel(){const h=gameMin/60;const c=Math.cos(h/24*Math.PI*2)*0.5+0.5;return clamp((c-0.3)/0.45,0,1)}
-function sunsetLevel(){const h=gameMin/60;return Math.max(0,1-Math.abs(h-18.5)/1.8,1-Math.abs(h-6)/1.5)}
+let todMode='cycle';
+function nightLevel(){const h=gameMin/60;if(todMode!=='cycle')return todMode==='night'?1:todMode==='sunset'?0.35:0;const c=Math.cos(h/24*Math.PI*2)*0.5+0.5;return clamp((c-0.3)/0.45,0,1)}
+function sunsetLevel(){const h=gameMin/60;if(todMode!=='cycle')return todMode==='sunset'?1:0;return Math.max(0,1-Math.abs(h-18.5)/1.8,1-Math.abs(h-6)/1.5)}
 function hash2(x,y){let h=(x*374761393+y*668265263)|0;h=(h^(h>>>13))*1274126177|0;return((h^(h>>>16))>>>0)/4294967295}
 function drawGround(x0,y0,x1,y1){
   const C=TH.col;
@@ -843,6 +847,12 @@ function drawSpecialBody(c,m,L,w,body){
   else if(m.sp==='squatch'){wheels4(L,w,L*0.3,-L*0.3,1);ctx.fillStyle='#111';for(const sx of[L*0.3,-L*0.3])for(const sy of[-1,1])circ(sx,sy*(w/2+2),11);
     ctx.fillStyle=body;rr(-L/2+4,-w/2+4,L-8,w-8,12);ctx.fill();if(c.paint==='camo')camo(L-8,w-8);ctx.strokeStyle=shade(c.col.length===7?c.col:'#6b4423',-0.3);ctx.lineWidth=2;for(let i=0;i<22;i++){const x=-L/2+8+(i*13)%(L-16),y=-w/2+8+(i*7)%(w-16);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-4,y+5);ctx.stroke()}
     ctx.fillStyle='#2b1a0e';circ(L*0.28,0,10);ctx.fillStyle='#fff';circ(L*0.33,-4,2.5);circ(L*0.33,4,2.5);ctx.fillStyle='#fff';for(let i=0;i<4;i++)ctx.fillRect(L/2-6,-8+i*5,4,3);lights()}
+  else if(m.sp==='tank'){const base=c.col.length===7?c.col:'#4b5320';ctx.fillStyle='#1b1b1b';ctx.fillRect(-L/2,-w/2-2,L,10);ctx.fillRect(-L/2,w/2-8,L,10);ctx.fillStyle='#3a3a3a';for(let i=0;i<9;i++){const o=((frame*Math.abs(c.spd||0)*0.4)+i*9)%L;ctx.fillRect(-L/2+o,-w/2-2,3,10);ctx.fillRect(-L/2+o,w/2-8,3,10)}
+    ctx.fillStyle=body;rr(-L/2+4,-w/2+7,L-8,w-14,4);ctx.fill();if(c.paint==='camo')camo(L-8,w-14);ctx.fillStyle=shade(base,-0.25);ctx.fillRect(-L/2+6,-w/2+9,10,w-18);
+    const ta=(c.turret===undefined?0:c.turret)-c.a;ctx.save();ctx.rotate(ta);ctx.fillStyle=shade(base,-0.12);ctx.fillRect(0,-4,L*0.62,8);ctx.fillStyle='#222';ctx.fillRect(L*0.6,-5,6,10);ctx.fillStyle=shade(base,0.08);circ(0,0,w*0.3);ctx.fillStyle=shade(base,-0.3);circ(-4,-5,4);ctx.restore();
+    if(c.flash>0){ctx.save();ctx.rotate(ta);ctx.fillStyle='#ffd166';circ(L*0.7,0,10);ctx.restore()}lights()}
+  else if(m.sp==='humvee'){wheels4(L,w,L*0.3,-L*0.32,1);ctx.fillStyle=body;rr(-L/2,-w/2,L,w,4);ctx.fill();if(c.paint==='camo')camo(L,w);ctx.fillStyle=shade(c.col.length===7?c.col:'#5a5a3c',-0.2);ctx.fillRect(L*0.1,-w/2+3,L*0.3,w-6);
+    ctx.fillStyle='#1b2b3a';ctx.fillRect(L*0.02,-w/2+4,6,w-8);ctx.fillStyle='#333';circ(-L*0.12,0,8);ctx.fillRect(-L*0.12,-2,18,4);ctx.fillStyle='#222';for(let i=0;i<4;i++)ctx.fillRect(L/2-3,-w/2+5+i*(w-10)/4,4,3);lights()}
   else if(m.sp==='jeep'){wheels4(L,w,L*0.3,-L*0.3,1);ctx.fillStyle=body;rr(-L/2,-w/2,L,w,5);ctx.fill();if(c.paint==='camo')camo(L,w);ctx.fillStyle=shade(c.col.length===7?c.col:'#6a994e',-0.2);ctx.fillRect(-L*0.3,-w/2+3,L*0.45,w-6);
     ctx.fillStyle='#222';circ(-L/2-3,0,8);ctx.fillStyle='#444';circ(-L/2-3,0,4);ctx.fillStyle='#ffd166';circ(L/2-4,-w/2+5,3);circ(L/2-4,w/2-5,3);ctx.fillStyle='#333';for(let i=0;i<5;i++)ctx.fillRect(L/2-2,-w/2+5+i*(w-10)/5,3,2);lights()}
 }
@@ -946,7 +956,7 @@ buildWorld(0);
 // =====================================================================
 //  PALM COAST HEAT: COPS & ROBBERS  (multiplayer, host-run over WebRTC)
 // =====================================================================
-const VERSION='4.0';
+const VERSION='4.1';
 const FPS=60;
 // ---------------- tuning ----------------
 const TUNE={
@@ -978,7 +988,12 @@ let roster=[];                  // [{id,name,team,bot}]
 let G=null;                     // latest match view (from host)
 const remote=new Map();         // id -> {buf:[],car:{...render car}}
 let rcars=[];                   // remote render cars this frame (for collisions/traffic)
-let settings={len:360,bots:0,map:0,pub:1,name:''};
+// server settings the admin panel can change (everyone else just plays with the defaults)
+const SRV_DEF={goal:1,loot:1,arrest:1,jail:20,prot:4,zoneT:120,crates:1,regen:1,copSpd:1,robSpd:1,traffic:1,peds:1,tod:'cycle',grav:1,cheats:0,botSkill:1,rsp:'hideout',csp:'station'};
+function srvFrom(o){const r={};for(const k in SRV_DEF)r[k]=o&&o[k]!==undefined?o[k]:SRV_DEF[k];return r}
+let settings={len:360,bots:0,map:0,pub:1,name:'',...srvFrom(null)};
+try{Object.assign(settings,srvFrom(JSON.parse(localStorage.getItem('pch_srv')||'null')))}catch(e){}
+function sv(k){const o=(NET.isHost&&HS)?HS.settings:settings;const v=o&&o[k];return v===undefined?SRV_DEF[k]:v}
 let endInfo=null;
 function nowS(){return performance.now()/1000}
 function say(text,col){feed.unshift({text,col:col||'#fff',t:300});if(feed.length>5)feed.pop()}
@@ -999,8 +1014,12 @@ function worldSpots(){
   for(let y=0;y<H;y++)for(let x=10;x<W;x++){const lx=x%10,ly=y%10;if((lx===5&&(ly===2||ly===9))||(ly===5&&(lx===2||lx===9))){const bk=blocks[((y/10)|0)*NB+((x/10)|0)];const p={x:(x+0.5)*T,y:(y+0.5)*T};if(LOOT_KINDS.has(bk)&&!solid(p.x,p.y))LOOT_SPOTS.push(p)}}
   placeCodes();
 }
-function copSpawn(i){const p=PDS[i%PDS.length];return{x:p.x+((i/PDS.length|0)%3-1)*90,y:p.y+1.2*T,a:0}}
-function robSpawn(i){return{x:HIDEOUT.x+((i%2)-0.5)*70,y:HIDEOUT.y+((i>>1)%3-1)*130,a:-Math.PI/2}}
+function roadNear(x,y){const tx=Math.floor(x/T),ty=Math.floor(y/T);for(let r=0;r<40;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+  const px=(tx+dx+0.5)*T,py=(ty+dy+0.5)*T;if(tileAt(px,py)===ROAD&&!solid(px,py))return{x:px,y:py,a:0}}return{x:HIDEOUT.x,y:HIDEOUT.y,a:0}}
+function randRoad(){for(let k=0;k<500;k++){const x=(10+Math.floor(R()*(W-11))+0.5)*T,y=(1+Math.floor(R()*(H-2))+0.5)*T;if(tileAt(x,y)===ROAD&&!solid(x,y))return{x,y,a:Math.floor(R()*4)*Math.PI/2}}return{x:HIDEOUT.x,y:HIDEOUT.y,a:0}}
+function centerSpawn(i){return roadNear(W*T/2+((i%3)-1)*3*T,H*T/2+(((i/3)|0)%3-1)*3*T)}
+function copSpawn(i){const m=sv('csp');if(m==='random')return randRoad();if(m==='center')return centerSpawn(i);const p=PDS[i%PDS.length];return{x:p.x+((i/PDS.length|0)%3-1)*90,y:p.y+1.2*T,a:0}}
+function robSpawn(i){const m=sv('rsp');if(m==='random')return randRoad();if(m==='center')return centerSpawn(i+5);return{x:HIDEOUT.x+((i%2)-0.5)*70,y:HIDEOUT.y+((i>>1)%3-1)*130,a:-Math.PI/2}}
 function jailSpot(i){return{x:JAIL.x+((i%4)-1.5)*70,y:JAIL.y+1.2*T,a:0}}
 
 // ---------------- my car ----------------
@@ -1021,6 +1040,10 @@ const SECRET_BODIES=[
   {n:'Roadrunner',m:20,spd:13,acc:9,hnd:6,wgt:5,bst:8,d:'Dust Springs secret: the fastest thing on four wheels',secret:'ROADRUNNER'},
   {n:'Sasquatch',m:21,spd:8,acc:8,hnd:5,wgt:13,bst:8,ram:1,off:1,d:'Timberline secret: big, furry and beefy. Plows through anything',secret:'SASQUATCH'},
   {n:'Ranger 4x4',m:22,spd:9,acc:9,hnd:9,wgt:7,bst:8,off:1,d:'Timberline secret: park ranger truck, goes anywhere',secret:'RANGER'}];
+// military rides: only the admin panel hands these out
+const MIL_BODIES=[
+  {n:'Rhino Tank',m:23,spd:8,acc:7,hnd:5,wgt:15,bst:10,ram:1,off:1,mil:1,d:'MILITARY: tracked tank, plows everything. Press F to fire the cannon',secret:'RHINO'},
+  {n:'Warhound',m:24,spd:12,acc:11,hnd:8,wgt:11,bst:10,ram:1,off:1,mil:1,d:'MILITARY: armored humvee, fast, heavy, goes anywhere',secret:'WARHOUND'}];
 const GARAGE={
   rob:{bodies:[
     {n:'Marlin GT',m:1,spd:8,acc:6,hnd:6,wgt:4,bst:5,d:'Fast sports car'},
@@ -1028,14 +1051,14 @@ const GARAGE={
     {n:'Tortuga Van',m:2,spd:4,acc:5,hnd:4,wgt:10,bst:6,d:'Hard to push around'},
     {n:'Gator Pickup',m:4,spd:5,acc:6,hnd:5,wgt:7,bst:6,d:'Tough and steady'},
     {n:'Zip Moped',m:6,spd:5,acc:9,hnd:9,wgt:1,bst:5,d:'Tiny, twitchy, light'},
-    {n:'Diablo Muscle',m:10,spd:9,acc:7,hnd:4,wgt:6,bst:3,d:'Big V8, small boost tank'},...SECRET_BODIES],
+    {n:'Diablo Muscle',m:10,spd:9,acc:7,hnd:4,wgt:6,bst:3,d:'Big V8, small boost tank'},...SECRET_BODIES,...MIL_BODIES],
     cols:['#ff4fa3','#ff7b00','#9b5cff','#22e07a','#ffd60a','#ff3b3b','#111111','#7ff6ff','#f1faee','#2a9d8f','#8d5524','#c0c0c0','prism','velvet','frost','sunset','camo']},
   cop:{bodies:[
     {n:'Interceptor',m:5,spd:7,acc:6,hnd:6,wgt:5,bst:5,d:'Standard patrol car'},
     {n:'Bruiser SUV',m:7,spd:5,acc:5,hnd:5,wgt:9,bst:5,d:'Rams harder'},
     {n:'Hornet Bike',m:8,spd:7,acc:9,hnd:9,wgt:1,bst:3,d:'Quick, but bounces off'},
     {n:'Hammer Armored',m:9,spd:3,acc:4,hnd:3,wgt:10,bst:9,d:'Slow tank, huge boost tank'},
-    {n:'Undercover',m:11,spd:7,acc:7,hnd:7,wgt:4,bst:4,d:'Unmarked: robbers only spot it up close'},...SECRET_BODIES],
+    {n:'Undercover',m:11,spd:7,acc:7,hnd:7,wgt:4,bst:4,d:'Unmarked: robbers only spot it up close'},...SECRET_BODIES,...MIL_BODIES],
     cols:['#f5f5f5','#14213d','#2b2d42','#3a86ff','#111111','#c0c0c0','#8d99ae','#e9c46a','#6a994e','#7f1d1d','prism','velvet','frost','sunset','camo']}};
 const WHEELS=[
   {n:'Street',d:'Balanced'},
@@ -1132,9 +1155,9 @@ function comboOf(kit,team){return COMBOS.find(c=>c.team===team&&c.b===kit.b&&c.w
 function kitStats(kit,team){
   team=team==='cop'?'cop':'rob';kit=kitClean(kit,team);
   const B=GARAGE[team].bodies[kit.b],Wh=WHEELS[kit.w],Kt=KITS[team][kit.k],cb=comboOf(kit,team);const s={};
-  const top=(B.secret||Wh.secret||Kt.secret)?13:10;
+  const top=B.mil?15:(B.secret||Wh.secret||Kt.secret)?13:10;
   for(const k of STATS)s[k]=clamp((B[k]||0)+(Wh[k]||0)+(Kt[k]||0)+(cb&&cb[k]||0),1,top);
-  s.off=!!(Wh.off||B.off);s.slick=!!Wh.slick;s.drift=!!Wh.drift;s.ice=!!Wh.ice;s.sand=!!Wh.sand;s.ram=!!(B.ram||Kt.ram);s.flux=!!Kt.flux;s.combo=cb?cb.n:'';s.secret=top>10;return s}
+  s.off=!!(Wh.off||B.off);s.slick=!!Wh.slick;s.drift=!!Wh.drift;s.ice=!!Wh.ice;s.sand=!!Wh.sand;s.ram=!!(B.ram||Kt.ram);s.flux=!!Kt.flux;s.combo=cb?cb.n:'';s.secret=top>10;s.mil=!!B.mil;s.tank=B.m===23;return s}
 function applyKit(c,team,kit){
   const s=kitStats(kit,team);c.st=s;
   c.baseMax=(team==='cop'?TUNE.copMax:TUNE.robMax)*(0.82+s.spd*0.03);c.max=c.baseMax;
@@ -1463,7 +1486,7 @@ function relayJoin(code){
 let HS=null;
 const BOT_NAMES=['Officer Diaz','Sgt. Moss','Deputy Kane','Officer Ruiz'];
 function initHost(){
-  HS={players:new Map(),bots:[],settings:{len:settings.len,bots:settings.bots,map:settings.map||0,pub:settings.pub?1:0,name:settings.name||''},phase:'lobby',
+  HS={players:new Map(),bots:[],settings:{len:settings.len,bots:settings.bots,map:settings.map||0,pub:settings.pub?1:0,name:settings.name||'',...srvFrom(settings)},phase:'lobby',
       time:0,bank:0,goal:0,loot:[],lootId:0,zone:null,zoneT:0,meters:{},nextId:1,snapT:0,rosterDirty:true,winner:null,clock:0,crates:[],crateId:0,crateT:0,hz:[],hzId:0};
   HS.players.set('H',{id:'H',name:me.name,team:me.team,kits:me.kits,x:0,y:0,a:0,s:0,b:0,loot:0,jailUntil:0,ghostUntil:0,dollars:0,arrests:0,busts:0,seen:nowS(),conn:null,buf:[]});
 }
@@ -1474,7 +1497,7 @@ function smallerTeam(){const t=teamCounts(null);return t.c<t.r?'cop':'rob'}
 function rebuildRoster(){
   roster=[...HS.players.values()].map(p=>({id:p.id,name:p.name,team:p.team,bot:false,$:p.dollars,ar:p.arrests,bu:p.busts,ping:p.ping||0,via:p.via||'',kit:p.kits?kitClean(p.kits[p.team],p.team):kitDefault(p.team)}));
   if(HS.phase==='play'||HS.phase==='end')for(const b of HS.bots)roster.push({id:b.id,name:b.name,team:'cop',bot:true,$:0,ar:b.arrests,bu:0,kit:b.kit});
-  else for(let i=0;i<HS.settings.bots;i++)roster.push({id:'B'+i,name:BOT_NAMES[i%4],team:'cop',bot:true,$:0,ar:0,bu:0});
+  else for(let i=0;i<HS.settings.bots;i++)roster.push({id:'B'+i,name:botName(i),team:'cop',bot:true,$:0,ar:0,bu:0});
   const msg={t:'roster',ps:roster,set:HS.settings,phase:HS.phase,code:NET.code};
   if(!NET.offline)broadcast(msg);
   settings={...HS.settings};if((settings.map||0)!==MAPID)loadMap(settings.map||0);
@@ -1498,7 +1521,7 @@ function hostRecv(conn,d){
     np.tok=rid()+rid();HS.players.set(id,np);NET.conns.set(conn.peer,{id,conn});
     conn.send({t:'welcome',id,team,code:NET.code,tok:np.tok});
     say(np.name+' joined as '+(team==='cop'?'a cop':'a robber'),'#7ff6ff');
-    if(HS.phase==='play'){const i=[...HS.players.values()].filter(q=>q.team===team).length;const sp=team==='cop'?copSpawn(i):robSpawn(i);conn.send({t:'start',spawn:sp,len:HS.settings.len,map:MAPID});np.ghostUntil=HS.clock+TUNE.ghostT}
+    if(HS.phase==='play'){const i=[...HS.players.values()].filter(q=>q.team===team).length;const sp=team==='cop'?copSpawn(i):robSpawn(i);conn.send({t:'start',spawn:sp,len:HS.settings.len,map:MAPID});np.ghostUntil=HS.clock+sv('prot')}
     rebuildRoster();return;
   }
   if(!p)return;
@@ -1511,7 +1534,8 @@ function hostRecv(conn,d){
     p.buf.push({t:ct||nowS(),x:p.x,y:p.y,a:p.a,s:p.s});if(p.buf.length>16)p.buf.shift();return}
   if(d.t==='team'&&HS.phase!=='play'){const want=d.team==='cop'?'cop':'rob';if(canJoinTeam(p.id,want)){p.team=want;rebuildRoster()}else sendTo(p.id,{t:'note',text:'Teams would be uneven. Ask someone to switch.'});return}
   if(d.t==='name'){p.name=String(d.name||p.name).slice(0,14);rebuildRoster();return}
-  if(d.t==='kits'&&HS.phase!=='play'&&d.kits){p.kits={rob:kitClean(d.kits.rob,'rob'),cop:kitClean(d.kits.cop,'cop')};rebuildRoster();return}
+  if(d.t==='cheat'){hostCheat(p,d,false);return}
+  if(d.t==='kits'&&(HS.phase!=='play'||sv('cheats'))&&d.kits){p.kits={rob:kitClean(d.kits.rob,'rob'),cop:kitClean(d.kits.cop,'cop')};rebuildRoster();return}
   if(d.t==='use'){hostUse(p,d);return}
   if(d.t==='ram'){hostRam(p,String(d.id));return}
 }
@@ -1522,18 +1546,28 @@ function hostDrop(conn){
 }
 function hostSetTeam(team){const p=HS.players.get('H');if(HS.phase==='play')return;if(canJoinTeam('H',team)){p.team=team;me.team=team;rebuildRoster()}else say('Teams would be uneven. Someone else has to switch first.','#ffb3b3')}
 function hostShuffle(){const ps=humans();for(let i=ps.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[ps[i],ps[j]]=[ps[j],ps[i]]}ps.forEach((p,i)=>p.team=i%2?'cop':'rob');me.team=HS.players.get('H').team;rebuildRoster()}
-function hostSettings(k,v){HS.settings[k]=v;rebuildRoster()}
+const botName=n=>BOT_NAMES[n%4]+(n>=4?' '+(n+1):'');
+function makeBot(sp){const n=HS.botSeq=(HS.botSeq||0)+1;const i=n-1,id='B'+i;const kit=[{b:0,w:0,k:4,c:0},{b:1,w:0,k:1,c:1},{b:0,w:1,k:1,c:0},{b:1,w:2,k:0,c:2}][i%4];
+  const c=makeTeamCar('cop',id,sp.x,sp.y,sp.a||0,kit);c.easy=false;c.max=c.baseMax*0.86*sv('botSkill')*sv('copSpd');c.botMax=c.max;c.ai='bot';c.mode='start';
+  const b={id,name:botName(i),car:c,arrests:0,boost:1,bst:0,kit,spinT:0};HS.bots.push(b);return b}
+function hostSetBots(n){n=clamp(Math.floor(+n)||0,0,20);
+  while(HS.bots.length<n)makeBot(copSpawn(HS.bots.length));
+  while(HS.bots.length>n)HS.bots.pop()}
+function hostSettings(k,v){HS.settings[k]=v;
+  if(k==='cheats'&&!v)for(const p of HS.players.values())if(p.id!=='H')p.god=false;
+  if(HS.phase==='play'){if(k==='bots')hostSetBots(v);if(k==='botSkill'||k==='copSpd')for(const b of HS.bots){b.car.max=b.car.baseMax*0.86*sv('botSkill')*sv('copSpd');b.car.botMax=b.car.max}}
+  if(k in SRV_DEF){try{localStorage.setItem('pch_srv',JSON.stringify(srvFrom(HS.settings)))}catch(e){}}
+  rebuildRoster()}
 function hostCanStart(){const t=teamCounts(null);return t.r>=1&&(t.c+HS.settings.bots)>=1}
 function hostStart(){
   if(!hostCanStart()){say('Need at least 1 robber and 1 cop (or an AI cop).','#ffb3b3');return}
   HS.phase='play';HS.clock=0;HS.time=HS.settings.len;HS.bank=0;HS.winner=null;HS.meters={};HS.loot=[];
   const robs=humans().filter(p=>p.team==='rob').length;
-  HS.goal=4000+robs*2500;
+  HS.goal=Math.max(500,Math.round((4000+robs*2500)*sv('goal')/100)*100);HS.freeze=false;HS.botSeq=0;
   HS.players.get('H').kits=me.kits;
   for(const p of HS.players.values()){p.loot=0;p.jailUntil=0;p.ghostUntil=0;p.dollars=0;p.arrests=0;p.busts=0;p.seen=nowS();p.buf=[];p.lastCt=0;p.item=null}
   HS.crates=[];HS.hz=[];HS.crateT=0;
-  HS.bots=[];for(let i=0;i<HS.settings.bots;i++){const sp=copSpawn(humans().filter(p=>p.team==='cop').length+i);const kit=[{b:0,w:0,k:4,c:0},{b:1,w:0,k:1,c:1},{b:0,w:1,k:1,c:0},{b:1,w:2,k:0,c:2}][i%4];
-    const c=makeTeamCar('cop','B'+i,sp.x,sp.y,0,kit);c.easy=false;c.max=c.baseMax*0.86;c.botMax=c.max;c.ai='bot';c.mode='start';HS.bots.push({id:'B'+i,name:BOT_NAMES[i%4],car:c,arrests:0,boost:1,bst:0,kit,spinT:0})}
+  HS.bots=[];for(let i=0;i<HS.settings.bots;i++)makeBot(copSpawn(humans().filter(p=>p.team==='cop').length+i));
   moveZone(true);
   while(HS.loot.length<TUNE.lootActive)spawnLoot();
   let ci=0,ri2=0;
@@ -1543,7 +1577,7 @@ function hostStart(){
 }
 function moveZone(first){
   let best=null;for(let i=0;i<30;i++){const s=pick(ZONE_SPOTS);if(!HS.zone||hyp(s.x-HS.zone.x,s.y-HS.zone.y)>2500){best=s;break}best=s}
-  HS.zone={x:best.x,y:best.y};HS.zoneT=TUNE.zoneMove;
+  HS.zone={x:best.x,y:best.y};HS.zoneT=sv('zoneT');
   hostEvent({k:'zone',first:!!first});
 }
 function spawnLoot(){
@@ -1554,7 +1588,7 @@ function spawnLoot(){
     let ok=true;for(const l of HS.loot)if(hyp(s.x-l.x,s.y-l.y)<1200){ok=false;break}if(!ok)continue;
     // riskier (further from the drop zone) = bigger payout
     const far=HS.zone?hyp(s.x-HS.zone.x,s.y-HS.zone.y):3000;
-    HS.loot.push({id:++HS.lootId,x:s.x,y:s.y,v:Math.round(clamp(700+far/8,800,2200)/50)*50});return;
+    HS.loot.push({id:++HS.lootId,x:s.x,y:s.y,v:Math.round(clamp(700+far/8,800,2200)*sv('loot')/50)*50});return;
   }
 }
 function dropLoot(p){if(!p.loot)return;p.loot=0}
@@ -1568,7 +1602,7 @@ function spawnCrate(){
     if(tileAt(x,y)!==ROAD||solid(x,y))continue;if(HS.crates.some(c=>hyp(c.x-x,c.y-y)<500))continue;
     HS.crates.push({id:++HS.crateId,x,y});return}}
 function hostItems(sec){
-  HS.crateT-=sec;const want=Math.min(16,4+humans().length*2);
+  HS.crateT-=sec;const want=Math.round(Math.min(16,4+humans().length*2)*sv('crates'));
   if(HS.crateT<=0&&HS.crates.length<want){spawnCrate();HS.crateT=1.2}
   // crates far from everyone drift back toward the action
   if(HS.crates.length&&R()<sec*0.2){const c=pick(HS.crates);if(!humans().some(p=>hyp(p.x-c.x,p.y-c.y)<2800))HS.crates.splice(HS.crates.indexOf(c),1)}
@@ -1612,9 +1646,9 @@ function hostTick(dt){
   if(HS.zoneT<=0)moveZone(false);
   // cuffing
   const nC=cops.length||1,nR=robs.length||1;
-  const needT=TUNE.arrestT*clamp(nC/nR,0.85,1.2);       // outnumbered cops cuff a bit faster, crowds of cops a bit slower
+  const needT=TUNE.arrestT*clamp(nC/nR,0.85,1.2)/sv('arrest');       // outnumbered cops cuff a bit faster, crowds of cops a bit slower
   for(const r of robs){
-    if(r.jailUntil>HS.clock||r.ghostUntil>HS.clock){HS.meters[r.id]=0;continue}
+    if(r.jailUntil>HS.clock||r.ghostUntil>HS.clock||r.god){HS.meters[r.id]=0;continue}
     let near=null,nn=0;for(const c of cops){const d=hyp(c.x-r.x,c.y-r.y);if(d<TUNE.arrestR){if(!near)near=c;nn++;
       // AI cops ramming a robber fill the meter in chunks, like players do
       if(c.bot&&d<80&&Math.abs(c.ref.car.spd)>4&&!(c.ref.ramCd>HS.clock)){c.ref.ramCd=HS.clock+1;HS.meters[r.id]=(HS.meters[r.id]||0)+0.35}}}
@@ -1623,7 +1657,7 @@ function hostTick(dt){
     if(near)m+=sec/needT*(Math.abs(+r.s||0)<2.5?2:1)*(1+(nn-1)*0.5);else m=Math.max(0,m-sec*0.4);
     HS.meters[r.id]=m;
     if(m>=1){
-      HS.meters[r.id]=0;r.jailUntil=HS.clock+TUNE.jailT;r.busts++;
+      HS.meters[r.id]=0;r.jailUntil=HS.clock+sv('jail');r.busts++;
       const lost=r.loot;r.loot=0;
       if(near.bot)near.ref.arrests++;else near.ref.arrests++;
       hostEvent({k:'bust',rob:r.id,cop:near.id,lost});
@@ -1631,10 +1665,10 @@ function hostTick(dt){
     }
   }
   // release
-  for(const r of robs)if(r.jailUntil>0&&r.jailUntil<=HS.clock){r.jailUntil=0;r.ghostUntil=HS.clock+TUNE.ghostT;r.x=HIDEOUT.x;r.y=HIDEOUT.y;r.buf=[];hostEvent({k:'free',ids:[r.id],by:null})}
+  for(const r of robs)if(r.jailUntil>0&&r.jailUntil<=HS.clock){r.jailUntil=0;r.ghostUntil=HS.clock+sv('prot');const rsp=robSpawn(0);r.x=rsp.x;r.y=rsp.y;r.buf=[];hostEvent({k:'free',ids:[r.id],by:null})}
   // jailbreak: a free robber reaching the jail frees everyone inside
   const jailed=robs.filter(r=>r.jailUntil>HS.clock);
-  if(jailed.length){for(const r of robs){if(r.jailUntil>HS.clock||r.ghostUntil>HS.clock)continue;if(hyp(r.x-JAIL.x,r.y-JAIL.y)<TUNE.jailR){for(const j of jailed){j.jailUntil=0;j.ghostUntil=HS.clock+TUNE.ghostT}hostEvent({k:'free',ids:jailed.map(j=>j.id),by:r.id});break}}}
+  if(jailed.length){for(const r of robs){if(r.jailUntil>HS.clock||r.ghostUntil>HS.clock)continue;if(hyp(r.x-JAIL.x,r.y-JAIL.y)<TUNE.jailR){for(const j of jailed){j.jailUntil=0;j.ghostUntil=HS.clock+sv('prot')}hostEvent({k:'free',ids:jailed.map(j=>j.id),by:r.id});break}}}
   // loot pickup
   for(const r of robs){
     if(r.loot||r.jailUntil>HS.clock)continue;
@@ -1676,6 +1710,7 @@ function hostBackToLobby(){HS.phase='lobby';HS.bots=[];rebuildRoster();const m={
 function botUpdate(b,robs,dt){
   const c=b.car;let tgt=null,bd=1e9;
   const smoked=r=>HS.hz.some(h=>h.k==='smoke'&&hyp(h.x-r.x,h.y-r.y)<190);
+  if(HS.freeze){drive(c,0,0,true,dt);c.hp=1e9;return}
   if(b.spinT>0){c.a+=0.16*dt;drive(c,0.3,1,true,dt,0.08);c.hp=1e9;return}
   for(const r of robs){if(r.jailUntil>HS.clock||r.ghostUntil>HS.clock||smoked(r))continue;let d=hyp(r.x-c.x,r.y-c.y);if(r.loot)d*=0.55;if(d<bd){bd=d;tgt=r}}
   if(!tgt){const z=HS.zone||JAIL;tgt={x:z.x+Math.cos(HS.clock*0.2+c.id)*400,y:z.y+Math.sin(HS.clock*0.2+c.id)*400,s:0}} // nobody to chase: patrol the drop-off
@@ -1723,8 +1758,8 @@ function clientRecv(d,local){
   if(d.t==='lobby'){endInfo=null;enterLobby();return}
 }
 function startLocal(spawn,len){
-  hideAll();mode='play';G=null;jailedLocal=false;myItem=null;nitroT=slowT=spinT=empT=0;radarUntil=0;hzHit.clear();flashes=[];ghostLocalUntil=nowS()+TUNE.ghostT;remote.clear();feed=[];
-  placeMe(spawn);
+  hideAll();mode='play';G=null;jailedLocal=false;myItem=null;nitroT=slowT=spinT=empT=0;radarUntil=0;hzHit.clear();flashes=[];ghostLocalUntil=nowS()+sv('prot');remote.clear();feed=[];
+  placeMe(spawn);adminButtons();CH._sentGod=false;
   cars=cars.filter(c=>c.parked);
   big(me.team==='cop'?'YOU ARE A COP':'YOU ARE A ROBBER',me.team==='cop'?'Cuff robbers. Stop the money.':'Grab loot. Drive it to the green zone.',me.team==='cop'?'#4da3ff':'#ff4fa3');
 }
@@ -1737,7 +1772,7 @@ function applySnap(s){
     if(id===me.id){
       const wasJail=jailedLocal;
       if(j>0&&!jailedLocal){jailedLocal=true;const i=roster.findIndex(q=>q.id===me.id);const js=jailSpot(i<0?0:i);myCar.x=js.x;myCar.y=js.y;myCar.a=js.a;myCar.vx=myCar.vy=myCar.spd=0;cam.x=js.x;cam.y=js.y}
-      if(j===0&&wasJail){jailedLocal=false;ghostLocalUntil=t+TUNE.ghostT;boost=1}
+      if(j===0&&wasJail){jailedLocal=false;ghostLocalUntil=t+sv('prot');boost=1}
       if(f&4)ghostLocalUntil=Math.max(ghostLocalUntil,t+0.3);
       me.loot=loot;me.jail=j;
       continue;
@@ -1763,7 +1798,7 @@ function applyEvent(e){
   }
   else if(e.k==='free'){
     if(e.by){say(nameOf(e.by)+' broke '+e.ids.length+' out of jail!','#ff9fd0');if(e.ids.includes(me.id))big('JAILBREAK!','Get out of here!','#ff4fa3')}
-    else if(e.ids.includes(me.id)){say('You served your time. Back at the hideout.','#ff9fd0');jailedLocal=false;const i=roster.filter(q=>q.team==='rob').findIndex(q=>q.id===me.id);placeMe(robSpawn(Math.max(0,i)));ghostLocalUntil=nowS()+TUNE.ghostT}
+    else if(e.ids.includes(me.id)){say('You served your time. Back at the hideout.','#ff9fd0');jailedLocal=false;const i=roster.filter(q=>q.team==='rob').findIndex(q=>q.id===me.id);placeMe(robSpawn(Math.max(0,i)));ghostLocalUntil=nowS()+sv('prot')}
   }
   else if(e.k==='grab'){if(mine(e.id)){say('Grabbed $'+e.v.toLocaleString()+'! Get it to the green zone.','#5dff8f');chaching()}else say(nameOf(e.id)+' grabbed $'+e.v.toLocaleString(),teamOf(e.id)==='cop'?'#fff':'#ffd166')}
   else if(e.k==='item'){if(mine(e.id)){myItem=e.item;const it=ITEMS[e.item];say('Got '+it.n+'! Press '+(isTouch?'ITEM':'E')+' to use it.',it.col);tone(880,0.08,'square',0.05);setTimeout(()=>tone(1320,0.1,'square',0.05),70)}}
@@ -1795,7 +1830,10 @@ window.addEventListener('keydown',e=>{
     if(e.code==='Tab'){showBoard=true;e.preventDefault()}
     if(e.code==='KeyP'&&NET.offline)paused=!paused;
     if(e.code==='Escape'){mapOpen=false}
+    if(e.code==='KeyF')tankFire();
+    if(e.code==='KeyG'&&isAdmin()&&canCheat())shockwave();
   }
+  if((e.code==='Backquote'||e.code==='F2')&&isAdmin()&&(mode==='play'||mode==='lobby')){toggleAdmin();e.preventDefault()}
   if(e.code==='KeyM'){muted=!muted;if(mGain)mGain.gain.value=muted?0:PREFS.vol/100}
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Tab'].includes(e.code))e.preventDefault()});
 window.addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='Tab')showBoard=false});
@@ -1832,7 +1870,7 @@ function interp(r,t){
   return b[b.length-1];
 }
 function update(dt){
-  frame++;gameMin=(gameMin+dt/90)%1440;
+  frame++;todMode=sv('tod');gameMin=(gameMin+dt/90)%1440;
   feed.forEach(f=>f.t-=dt);feed=feed.filter(f=>f.t>0);if(bigMsg){bigMsg.t-=dt;if(bigMsg.t<=0)bigMsg=null}
   if(mode!=='play'||!myCar)return;
   const t=nowS();
@@ -1857,7 +1895,7 @@ function update(dt){
   const sec=dt/FPS;
   nitroT=Math.max(0,nitroT-sec);slowT=Math.max(0,slowT-sec);spinT=Math.max(0,spinT-sec);empT=Math.max(0,empT-sec);ramCd=Math.max(0,ramCd-sec);
   const bm=myCar.boostM||1;
-  const regen=(me.team==='cop'?TUNE.regenCop:(me.loot?TUNE.regenLoot:TUNE.regenRob))*bm;
+  const regen=(me.team==='cop'?TUNE.regenCop:(me.loot?TUNE.regenLoot:TUNE.regenRob))*bm*sv('regen');
   const surf=surfaceAt(myCar.x,myCar.y);
   const atGas=inGas(myCar.x,myCar.y)&&!jailedLocal;
   if(atGas){if(boost<0.99&&frame%40===0)say('Gas station: boost refilling','#7ff6ff');boost=Math.min(1,boost+0.7*sec);boostLock=false}
@@ -1865,12 +1903,14 @@ function update(dt){
   else if(wantBoost&&boost>0.02&&!boostLock&&empT<=0){boosting=true;boost=Math.max(0,boost-TUNE.boostDrain/bm*sec);if(boost<=0.02)boostLock=true}
   else{boosting=false;if(empT<=0)boost=Math.min(1,boost+regen*sec)}
   if(boostLock&&!wantBoost&&empT<=0)boostLock=false;
+  if(cheatOn('inf')){boost=1;boostLock=false}
+  adminTick(dt);
   // sand and grass slow you down unless you run offroad tires; slicks hate them
   const terr=surf==='sand'||surf==='grass'||surf==='snow'?(myCar.st.off?1:myCar.st.slick?(surf==='grass'?0.7:0.6):(surf==='grass'?0.82:surf==='snow'?0.78:0.72)):surf==='wood'?0.95:surf==='rail'?0.85:1;
   if(myCar.st.sand&&(surf==='sand'||surf==='grass'||surf==='snow'))myCar.terr=1.12;
   myCar.gripM=myCar.gripBase*(surf==='ice'&&!myCar.st.ice&&!myCar.st.off?0.22:surf==='snow'&&!myCar.st.ice&&!myCar.st.off?0.7:1);
   myCar.terr=terr;
-  const baseMax=myCar.baseMax*(me.loot?TUNE.lootSlow:1)*myCar.terr*(slowT>0?0.55:1)*(empT>0?0.6:1);
+  const baseMax=myCar.baseMax*(me.loot?TUNE.lootSlow:1)*myCar.terr*(slowT>0?0.55:1)*(empT>0?0.6:1)*(me.team==='cop'?sv('copSpd'):sv('robSpd'))*(cheatOn('speed')?1.6:1);
   const bMul=nitroT>0?1.8:TUNE.boostMul;
   // boost raises the top speed; when it ends, speed eases back down instead of snapping
   myCar.max=boosting?baseMax*bMul:Math.max(baseMax,Math.min(myCar.spd,baseMax*bMul)-0.06*dt*(terr<1?2.5:1));
@@ -1947,8 +1987,8 @@ function update(dt){
   for(const s of skids)s.life-=dt;if(frame%60===0)skids=skids.filter(s=>s.life>0);
   // spawn/despawn scenery
   const vr=viewR();
-  if(cars.filter(c=>c.ai==='civ').length<18)spawnCiv();
-  if(peds.length<30)spawnPed();
+  if(cars.filter(c=>c.ai==='civ').length<Math.round(18*sv('traffic')))spawnCiv();
+  if(peds.length<Math.round(30*sv('peds')))spawnPed();
   cars=cars.filter(c=>{if(c.parked)return true;const d=hyp(c.x-myCar.x,c.y-myCar.y);return d<vr+1000});
   peds=peds.filter(p=>hyp(p.x-myCar.x,p.y-myCar.y)<vr+900&&!(p.dead<0));
   // send my state to the host
@@ -1975,7 +2015,7 @@ function funUpdate(dt){
     const lx=dx*ca+dy*sa,ly=-dx*sa+dy*ca;if(Math.abs(lx)>r.l/2||Math.abs(ly)>r.w/2)continue;const v=c.vx*ca+c.vy*sa;
     if(Math.abs(v)>3){c.vz=(2.2+Math.abs(v)*0.32)*r.pow;c.z=1;cam.shake+=4;noise(0.25,0.3,300);if(r.pow>1.5)big('SKI JUMP!','','#7ff6ff');break}}
   // in the air
-  if(c.z>0||c.vz){c.z+=c.vz*dt;c.vz-=0.3*dt;if(c.z<=0){c.z=0;if(c.vz<-5){cam.shake+=Math.min(14,-c.vz*1.2);sparks(c.x,c.y,10);noise(0.3,0.45,350);c.spd*=0.85}c.vz=c.vz<-6?-c.vz*0.22:0;if(c.vz)c.z=0.5}}
+  if(c.z>0||c.vz){c.z+=c.vz*dt;c.vz-=0.3*dt*sv('grav')*(cheatOn('moon')?0.25:1);if(c.z<=0){c.z=0;if(c.vz<-5){cam.shake+=Math.min(14,-c.vz*1.2);sparks(c.x,c.y,10);noise(0.3,0.45,350);c.spd*=0.85}c.vz=c.vz<-6?-c.vz*0.22:0;if(c.vz)c.z=0.5}}
   // boost pads
   if(padCd<=0&&c.z<4)for(const p of PADS){if(Math.abs(c.x-p.x)<44&&Math.abs(c.y-p.y)<44){padCd=0.6;nitroT=Math.max(nitroT,0.9);boost=Math.min(1,boost+0.25);c.spd=Math.max(c.spd,c.baseMax*1.25);tone(880,0.12,'sawtooth',0.04);cam.shake+=3;break}}
   // props: anything driving into them knocks them flying
@@ -2170,6 +2210,7 @@ function visibleOnMap(c){
   if(c.team===me.team)return true;
   if(c.team==='rob'&&inSmoke(c))return false;
   if(me.team==='cop'&&radarUntil>nowS())return true;
+  if(cheatOn('reveal'))return true;
   const d=myCar?hyp(c.x-myCar.x,c.y-myCar.y):1e9;
   if(me.team==='cop')return c.hasLoot||d<TUNE.revealR;    // loot carriers glow on every cop's radar
   if(c.m===11)return d<450;                                // undercover cops stay off radar until close
@@ -2227,6 +2268,7 @@ function drawHUD(){
     if(nitroT>0){ctx.fillStyle='#ff9f1c';ctx.fillText('NITRO',VW-16,ty);ty+=15}
     if(slowT>0){ctx.fillStyle='#ff6b6b';ctx.fillText('FLAT TIRES '+slowT.toFixed(1)+'s',VW-16,ty);ty+=15}
     if(empT>0){ctx.fillStyle='#7ff6ff';ctx.fillText('EMP '+empT.toFixed(1)+'s',VW-16,ty);ty+=15}
+    {const on=CHEAT_LIST.filter(c=>cheatOn(c[0])).map(c=>c[2]);if(on.length){ctx.fillStyle='#ffb020';ctx.fillText('ADMIN: '+on.join(' · '),VW-16,ty);ty+=15}}
     if(radarUntil>nowS()){ctx.fillStyle='#5dff8f';ctx.fillText('RADAR '+Math.ceil(radarUntil-nowS())+'s',VW-16,ty);ty+=15}
     if(myCar&&myCar.st&&myCar.st.combo){ctx.fillStyle='#ffd166';ctx.font='600 10px Inter,sans-serif';ctx.fillText('★ '+myCar.st.combo,VW-16,ty)}}
   // cuff meter: shows when a cop is on you, or when you are cuffing someone
@@ -2305,7 +2347,7 @@ const $=id=>document.getElementById(id);
 function hideAll(){for(const id of['menu','lobby','end'])$(id).style.display='none'}
 function menuError(t){$('menuMsg').textContent=t;$('menuMsg').className='msg err'}
 function menuStatus(t){$('menuMsg').textContent=t;$('menuMsg').className='msg'}
-function toMenu(msg){leaveNet();if(typeof showPage==='function'&&$('pgPlay').style.display!=='block')showPage(msg?'pgPlay':'pgMain');mode='menu';myCar=null;player.car=null;G=null;roster=[];remote.clear();rcars=[];hideAll();$('menu').style.display='flex';if(msg)menuError(msg);else menuStatus('')}
+function toMenu(msg){leaveNet();if(typeof closeAdmin==='function'){closeAdmin();setTimeout(adminButtons,0)}if(typeof showPage==='function'&&$('pgPlay').style.display!=='block')showPage(msg?'pgPlay':'pgMain');mode='menu';myCar=null;player.car=null;G=null;roster=[];remote.clear();rcars=[];hideAll();$('menu').style.display='flex';if(msg)menuError(msg);else menuStatus('')}
 function readName(){let n=$('name').value.trim().slice(0,14);if(!n)n='Player'+(100+ri(900));me.name=n;try{localStorage.setItem('pch_name',n)}catch(e){}return n}
 function enterLobby(){mode='lobby';myCar=null;player.car=null;G=null;rcars=[];remote.clear();jailedLocal=false;hideAll();$('lobby').style.display='flex';renderLobby()}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -2318,7 +2360,8 @@ function renderLobby(){
   const host=NET.isHost;
   $('hostOpts').style.display=host?'':'none';$('waitHost').style.display=host?'none':'';
   $('start').style.display=host?'':'none';$('shuffle').style.display=host&&!NET.offline?'':'none';
-  $('lenSel').value=String(settings.len);$('botSel').value=String(settings.bots);$('mapSel').value=String(settings.map||0);$('mapSel').disabled=!host;
+  const ensureOpt=(id,v,l)=>{const el=$(id);if(el.options&&![...el.options].some(o=>o.value===String(v))){const o=document.createElement('option');o.value=String(v);o.textContent=l;el.appendChild(o)}el.value=String(v)};
+  ensureOpt('lenSel',settings.len,Math.round(settings.len/60)+' minutes');ensureOpt('botSel',settings.bots,String(settings.bots));adminButtons();$('mapSel').value=String(settings.map||0);$('mapSel').disabled=!host;
   $('mapName').textContent=TH.name+' · '+TH.sub;
   $('lobTitle').textContent=NET.offline?'PRACTICE':String(settings.name||'')+(settings.pub?' · PUBLIC':' · PRIVATE');$('visSel').value=String(settings.pub?1:0);
   $('joinCop').disabled=NET.offline;$('joinCop').classList.toggle('on',me.team==='cop');$('joinRob').classList.toggle('on',me.team==='rob');
@@ -2344,11 +2387,13 @@ function renderGarage(){
   const perks=[st.ram?'Plows through traffic':'',st.off?'No sand/grass slowdown':'',st.ice?'Grips on ice':'',st.sand?'Faster on sand':''].filter(Boolean).join(' · ');
   $('gDesc').innerHTML=`${esc(B.d)}. ${esc(Wh.d)}. ${esc(Kt.d)}.`+(perks?`<br><em>${esc(perks)}</em>`:'')+(st.combo?'':hint?`<br><em>Tuned combo for this body: ${esc(hint)}</em>`:'');
   gPrevCar=makeTeamCar(team,me.id||'me',0,0,0,kit);
-  const n=me.unlocks.size;$('secretCount').textContent=n?n+'/'+Object.keys(SECRETS).length:'';
+  const n=[...me.unlocks].filter(k=>SECRETS[k]).length;$('secretCount').textContent=n?n+'/'+Object.keys(SECRETS).length:'';
 }
 function stepPart(g,d){const team=me.team==='cop'?'cop':'rob',k=me.kits[team],L=partLists(team)[g];const n=L.length;
   let v=k[g];for(let i=0;i<n;i++){v=(v+d+n)%n;if(isOpen(L[v]))break}k[g]=v;sendKits()}
-function trySecret(){const c=unlockCode($('secretIn').value);const msg=$('secretMsg');
+function trySecret(){const msg=$('secretMsg');
+  if($('secretIn').value.trim().toLowerCase()==='@dm1n'){setAdmin(true);$('secretIn').value='';msg.textContent='ADMIN ACCESS GRANTED';msg.style.color='#ffb020';tone(440,0.1,'square',0.05);setTimeout(()=>tone(220,0.25,'sawtooth',0.05),100);openAdmin();return}
+  const c=unlockCode($('secretIn').value);
   if(!c){msg.textContent='Nothing happens.';msg.style.color='#8a7fa8';return}
   const team=me.team==='cop'?'cop':'rob',L=partLists(team);
   for(const g of['b','w','k','c']){const i=L[g].findIndex(it=>it&&it.secret===c);if(i>=0)me.kits[team][g]=i}
@@ -2405,8 +2450,154 @@ function wireMenus(){
   $('secretGo').onclick=()=>trySecret();$('secretIn').addEventListener('keydown',e=>{if(e.key==='Enter')trySecret()});
   $('gCols').addEventListener('click',e=>{const c=e.target&&e.target.dataset&&e.target.dataset.c;if(c===undefined)return;me.kits[me.team==='cop'?'cop':'rob'].c=+c;sendKits()});
   $('endLeave').onclick=()=>toMenu('');
+  initAdmin();
 }
 
+// =====================================================================
+//  ADMIN PANEL  (type @dm1n in the lobby code box)
+//  Server settings and host tools only work for the host. Cheats work in
+//  practice, for the host, and for everyone when the host allows it.
+// =====================================================================
+let adminOn=false;try{adminOn=localStorage.getItem('pch_admin')==='1'}catch(e){}
+const CH={};
+const CHEAT_LIST=[['god','God mode','GOD','Robbers can never be cuffed'],['inf','Infinite boost','∞BOOST','Boost never runs out'],['speed','Super speed','SPEED','+60% top speed'],
+  ['noclip','No-clip','NOCLIP','Drive through buildings and water'],['giant','Giant car','GIANT','Your car is 1.7x bigger and heavier'],['moon','Moon jump','MOON','Ramps send you way higher'],
+  ['rainbow','Rainbow paint','RGB','Prism paint on whatever you drive'],['reveal','See everyone','REVEAL','Every player shows on your map']];
+const isAdmin=()=>adminOn;
+function setAdmin(v){adminOn=!!v;try{localStorage.setItem('pch_admin',v?'1':'0')}catch(e){}adminButtons()}
+function canCheat(){return NET.offline||NET.isHost||!!sv('cheats')}
+function cheatOn(k){return adminOn&&!!CH[k]&&canCheat()}
+function hostReady(){return NET.isHost&&HS&&HS.phase==='play'}
+let admTab='server';
+function adminButtons(){const b=$('adminBtn');if(b)b.style.display=adminOn?'':'none';const f=$('admFab');if(f)f.style.display=adminOn&&mode==='play'?'':'none'}
+function openAdmin(){if(!adminOn)return;$('admin').style.display='flex';renderAdmin()}
+function closeAdmin(){$('admin').style.display='none'}
+function toggleAdmin(){if($('admin').style.display==='flex')closeAdmin();else openAdmin()}
+function admNote(t,c){const n=$('admNote');if(n){n.textContent=t;n.style.color=c||'#ffd166'}}
+// ---- the host owns the server; clients ask it for god mode and items ----
+function hostCheat(p,d,trusted){if(!p||!HS)return;if(!trusted&&!sv('cheats'))return;
+  if(d.k==='god'){p.god=!!d.on;if(p.god)HS.meters[p.id]=0}
+  if(d.k==='item'&&ITEMS[d.item]&&HS.phase==='play'){p.item=String(d.item);hostEvent({k:'item',id:p.id,item:p.item})}}
+function askCheat(d){if(NET.isHost){const p=HS&&HS.players.get('H');hostCheat(p,d,true)}else sendHost({t:'cheat',...d})}
+// ---- things that happen every frame while cheats are on ----
+function adminTick(dt){
+  if(!myCar)return;
+  const gk=cheatOn('giant')?1.7:1;if((myCar.gk||1)!==gk){const r=gk/(myCar.gk||1);myCar.L*=r;myCar.Wd*=r;myCar.mass*=r;myCar.gk=gk}
+  myCar.noclip=cheatOn('noclip');
+  if(myCar.prism0===undefined)myCar.prism0=!!myCar.prism;myCar.prism=cheatOn('rainbow')||myCar.prism0;
+  const god=cheatOn('god');if(god)ghostLocalUntil=Math.max(ghostLocalUntil,nowS()+0.3);
+  if(god!==!!CH._sentGod&&mode==='play'){CH._sentGod=god;askCheat({k:'god',on:god})}
+  // tank turret swings toward the nearest player on the other team
+  if(myCar.st&&myCar.st.tank){let best=null,bd=900;for(const o of rcars){if(o.team===me.team)continue;const d=hyp(o.x-myCar.x,o.y-myCar.y);if(d<bd){bd=d;best=o}}
+    const want=best?Math.atan2(best.y-myCar.y,best.x-myCar.x):myCar.a;if(myCar.turret===undefined)myCar.turret=myCar.a;myCar.turret+=angDiff(myCar.turret,want)*Math.min(1,0.12*dt);
+    if(myCar.flash>0)myCar.flash-=dt}
+}
+function shockwave(){if(!myCar||mode!=='play')return;let n=0;
+  for(const c of cars){if(c.z>0||c.vz)continue;const dx=c.x-myCar.x,dy=c.y-myCar.y,d=hyp(dx,dy);if(d<700&&d>1){const k=1-d/700,sp=10+k*16;launchCar(c,{vx:dx/d*sp,vy:dy/d*sp,mass:1.6},sp,dx/d,dy/d);n++}}
+  for(let i=0;i<40;i++){const a=i/40*6.283;part(myCar.x+Math.cos(a)*30,myCar.y+Math.sin(a)*30,Math.cos(a)*9,Math.sin(a)*9,40,10,'#ffd166','smoke')}
+  cam.shake+=16;noise(0.8,0.6,250);big('SHOCKWAVE',n+' cars sent flying','#ffb020')}
+let tankCd=0;
+function tankFire(){if(!myCar||mode!=='play'||!myCar.st||!myCar.st.tank||jailedLocal)return;const t=nowS();if(t<tankCd)return;tankCd=t+1.2;
+  const a=myCar.turret===undefined?myCar.a:myCar.turret,ca=Math.cos(a),sa=Math.sin(a);myCar.flash=8;
+  // the shell travels along the barrel until it hits a wall, then blows up whatever is near the impact
+  let hx=myCar.x,hy=myCar.y;for(let d=50;d<1100;d+=16){hx=myCar.x+ca*d;hy=myCar.y+sa*d;if(solid(hx,hy))break;if(cars.some(c=>!(c.z>0)&&hyp(c.x-hx,c.y-hy)<34))break}
+  for(let d=50;d<hyp(hx-myCar.x,hy-myCar.y);d+=40)part(myCar.x+ca*d,myCar.y+sa*d,0,0,14,5,'#ffe9a8','smoke');
+  for(const c of cars){if(c.z>0||c.vz)continue;const dx=c.x-hx,dy=c.y-hy,d=hyp(dx,dy);if(d<170){const sp=14+(1-d/170)*12,nx=d>1?dx/d:ca,ny=d>1?dy/d:sa;launchCar(c,{vx:nx*sp,vy:ny*sp,mass:2},sp,nx,ny)}}
+  sparks(hx,hy,30);for(let i=0;i<14;i++)part(hx,hy,(R()-.5)*7,(R()-.5)*7,50+R()*30,10+R()*10,R()<0.5?'#ff9f1c':'#555','smoke');
+  myCar.vx-=ca*3;myCar.vy-=sa*3;cam.shake+=12;noise(0.9,0.5,180)}
+// ---- teleports and spawns ----
+function tpTo(p,label){if(!myCar||mode!=='play')return admNote('Start a match first.');if(!canCheat())return admNote('The host has cheats off.','#ff9a9a');
+  myCar.x=p.x;myCar.y=p.y;myCar.vx=myCar.vy=myCar.spd=0;myCar.z=0;myCar.vz=0;cam.x=p.x;cam.y=p.y;admNote('Teleported to '+label)}
+function tpSpots(){const L=[['Hideout',HIDEOUT],['Jail',JAIL],['Police HQ',PDS[0]&&{x:PDS[0].x,y:PDS[0].y+1.2*T}],['Drop-off',G&&G.zone],['Map center',{x:W*T/2,y:H*T/2}]];
+  if(GAS[0])L.push(['Gas station',GAS[0]]);for(const p of POI.slice(0,10))L.push([p.name,p]);return L.filter(l=>l[1])}
+function spawnAhead(d){const a=myCar.a;return{x:myCar.x+Math.cos(a)*d,y:myCar.y+Math.sin(a)*d,a}}
+const ADMIN_ACTIONS={
+  ramp:{n:'Ramp ahead',cheat:1,f(){const p=spawnAhead(300);RAMPS.push({x:p.x,y:p.y,a:p.a,w:120,l:90,pow:1.6});admNote('Ramp placed (only you see it)')}},
+  traffic:{n:'Traffic surge',cheat:1,f(){for(let i=0;i<14;i++)spawnCiv();admNote('Here comes rush hour')}},
+  shock:{n:'Shockwave (G)',cheat:1,f(){shockwave()}},
+  crate:{n:'Crate ahead',host:1,f(){const p=roadNear(spawnAhead(220).x,spawnAhead(220).y);HS.crates.push({id:++HS.crateId,x:p.x,y:p.y});admNote('Power-up crate dropped')}},
+  loot:{n:'Loot bag ahead',host:1,f(){const p=roadNear(spawnAhead(240).x,spawnAhead(240).y);HS.loot.push({id:++HS.lootId,x:p.x,y:p.y,v:Math.round(2000*sv('loot')/50)*50});admNote('Loot bag dropped')}},
+  bot:{n:'AI cop ahead',host:1,f(){if(HS.bots.length>=20)return admNote('Already 20 AI cops.');const p=roadNear(spawnAhead(320).x,spawnAhead(320).y);makeBot(p);HS.settings.bots=HS.bots.length;rebuildRoster();admNote('AI cop spawned ('+HS.bots.length+'/20)')}},
+  zone:{n:'Move drop-off',host:1,f(){moveZone(false);admNote('Drop-off moved')}},
+  freeze:{n:'Freeze AI cops',host:1,f(){HS.freeze=!HS.freeze;admNote(HS.freeze?'AI cops frozen':'AI cops unfrozen')}},
+  bust:{n:'Bust all robbers',host:1,f(){let n=0;for(const r of HS.players.values())if(r.team==='rob'&&!(r.jailUntil>HS.clock)&&!r.god){HS.meters[r.id]=0;r.jailUntil=HS.clock+sv('jail');r.busts++;r.loot=0;hostEvent({k:'bust',rob:r.id,cop:(HS.bots[0]||{id:'H'}).id,lost:0});n++}rebuildRoster();admNote(n+' robbers sent to jail')}},
+  free:{n:'Free everyone',host:1,f(){const ids=[];for(const r of HS.players.values())if(r.jailUntil>HS.clock){r.jailUntil=0;r.ghostUntil=HS.clock+sv('prot');ids.push(r.id)}if(ids.length)hostEvent({k:'free',ids,by:null});admNote(ids.length+' freed')}},
+  cash:{n:'+$1,000 bank',host:1,f(){HS.bank+=1000;admNote('Bank: $'+HS.bank.toLocaleString())}},
+  time:{n:'+1 minute',host:1,f(){HS.time+=60;admNote('Added a minute')}},
+  end:{n:'End round now',host:1,f(){HS.time=0.05;closeAdmin()}}};
+function runAction(k){const A=ADMIN_ACTIONS[k];if(!A)return;
+  if(A.host&&!hostReady())return admNote(NET.isHost?'Start a match first.':'Only the host can do that.','#ff9a9a');
+  if(A.cheat&&(!myCar||mode!=='play'))return admNote('Start a match first.');
+  if(A.cheat&&!canCheat())return admNote('The host has cheats off.','#ff9a9a');
+  A.f();tone(990,0.06,'square',0.04)}
+// ---- military garage ----
+function milIndex(team,code){return GARAGE[team].bodies.findIndex(b=>b.secret===code)}
+function equipBody(i){const team=me.team==='cop'?'cop':'rob';me.kits[team].b=i;sendKits();
+  if(mode==='play'&&myCar&&(canCheat())){const x=myCar.x,y=myCar.y,a=myCar.a;myCar=makeTeamCar(me.team,me.id,x,y,a,me.kits[me.team]);player.car=myCar;admNote('Swapped to '+GARAGE[team].bodies[i].n+(NET.isHost||NET.offline?'':' (others see it next round unless cheats are on)'))}
+  else admNote('Equipped '+GARAGE[team].bodies[i].n)}
+// ---- the panel ----
+const SRV_ROWS=[
+  ['bots','AI cops',[...Array(21).keys()].map(n=>[n,n?String(n):'None'])],
+  ['botSkill','AI cop skill',[[0.7,'Rookie'],[0.86,'Normal'],[1,'Veteran'],[1.15,'SWAT']]],
+  ['len','Match length',[[120,'2 min'],[240,'4 min'],[360,'6 min'],[600,'10 min'],[900,'15 min'],[1800,'30 min']]],
+  ['goal','Money goal',[[0.5,'Half'],[1,'Normal'],[1.5,'1.5x'],[2,'Double'],[3,'Triple']]],
+  ['loot','Loot value',[[0.5,'0.5x'],[1,'Normal'],[2,'2x'],[5,'5x']]],
+  ['arrest','Arrest speed',[[0.5,'Slow'],[1,'Normal'],[2,'Fast'],[4,'Instant-ish']]],
+  ['jail','Jail time',[[5,'5 s'],[10,'10 s'],[20,'20 s'],[40,'40 s'],[60,'60 s']]],
+  ['zoneT','Drop-off moves',[[60,'Every 1 min'],[120,'Every 2 min'],[240,'Every 4 min'],[99999,'Never']]],
+  ['crates','Power-up crates',[[0,'Off'],[0.5,'Few'],[1,'Normal'],[2,'Lots']]],
+  ['regen','Boost recharge',[[0.5,'Slow'],[1,'Normal'],[2,'Fast'],[4,'Very fast']]],
+  ['copSpd','Cop top speed',[[0.8,'80%'],[1,'100%'],[1.2,'120%'],[1.5,'150%']]],
+  ['robSpd','Robber top speed',[[0.8,'80%'],[1,'100%'],[1.2,'120%'],[1.5,'150%']]],
+  ['traffic','Traffic',[[0,'None'],[0.5,'Light'],[1,'Normal'],[2,'Rush hour'],[3,'Gridlock']]],
+  ['peds','Pedestrians',[[0,'None'],[1,'Normal'],[2,'Crowded']]],
+  ['tod','Time of day',[['cycle','Day/night cycle'],['day','Always day'],['sunset','Golden hour'],['night','Always night']]],
+  ['grav','Ramp gravity',[[1,'Earth'],[0.6,'Low'],[0.3,'Moon']]],
+  ['cheats','Player cheats',[[0,'Host only'],[1,'Everyone']]]];
+const SPAWN_ROWS=[
+  ['rsp','Robber spawn',[['hideout','Hideout'],['random','Random street'],['center','Map center']]],
+  ['csp','Cop spawn',[['station','Police station'],['random','Random street'],['center','Map center']]],
+  ['prot','Spawn protection',[[0,'Off'],[2,'2 s'],[4,'4 s'],[8,'8 s'],[15,'15 s']]]];
+function selRow([k,label,opts]){const o=(NET.isHost&&HS)?HS.settings:settings;const val=o[k]===undefined?SRV_DEF[k]:o[k];
+  return `<div class="arow"><span>${label}</span><select data-k="${k}" ${NET.isHost?'':'disabled'}>${opts.map(([v,l])=>`<option value="${v}"${String(v)===String(val)?' selected':''}>${l}</option>`).join('')}</select></div>`}
+function actBtn(k){const A=ADMIN_ACTIONS[k];const on=k==='freeze'&&HS&&HS.freeze;return `<button class="abtn${A.host?' h':''}${on?' on':''}" data-a="${k}">${A.n}</button>`}
+function renderAdmin(){if($('admin').style.display!=='flex')return;
+  document.querySelectorAll('#admTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===admTab));
+  const hostTxt=NET.isHost?'':'<div class="ainfo">Only the host can change these. You are seeing the host\'s settings.</div>';
+  let h='';
+  if(admTab==='server')h=hostTxt+'<div class="agrid">'+SRV_ROWS.map(selRow).join('')+'</div><div class="ainfo">Changes apply live, even mid-match. AI cops go up to 20.</div>';
+  if(admTab==='spawn')h=hostTxt+'<div class="agrid">'+SPAWN_ROWS.map(selRow).join('')+'</div>'+
+    '<div class="ahead">TELEPORT</div><div class="abtns">'+tpSpots().map((s,i)=>`<button class="abtn" data-tp="${i}">${esc(s[0])}</button>`).join('')+`<button class="abtn" data-tp="r">Random street</button></div>`+
+    '<div class="ahead">SPAWN</div><div class="abtns">'+['crate','loot','bot','ramp','traffic','zone'].map(actBtn).join('')+'</div>';
+  if(admTab==='cheats')h=(canCheat()?'':'<div class="ainfo" style="color:#ff9a9a">The host has player cheats off. Toggles do nothing until they turn them on.</div>')+
+    '<div class="abtns">'+CHEAT_LIST.map(c=>`<button class="abtn tog${CH[c[0]]?' on':''}" data-c="${c[0]}" title="${c[3]}">${c[1]}</button>`).join('')+'</div>'+
+    '<div class="ahead">GIVE ITEM</div><div class="abtns">'+Object.keys(ITEMS).map(k=>`<button class="abtn" data-i="${k}" style="color:${ITEMS[k].col}">${ITEMS[k].n}</button>`).join('')+'</div>'+
+    '<div class="ahead">CHAOS</div><div class="abtns">'+['shock','freeze','bust','free','cash','time','end'].map(actBtn).join('')+'</div>'+
+    '<div class="ainfo">Hotkeys: ` or F2 opens this panel · G shockwave · F fires the tank cannon. Orange buttons are host only.</div>';
+  if(admTab==='garage'){const team=me.team==='cop'?'cop':'rob';
+    h='<div class="ahead">SECRET MILITARY</div><div class="mil">'+MIL_BODIES.map(b=>{const i=milIndex(team,b.secret),has=me.unlocks.has(b.secret),cur=me.kits[team].b===i;
+      return `<div class="milc${cur?' on':''}"><b>${b.n}</b><small>${esc(b.d)}</small><div class="milst">SPD ${b.spd} · ACC ${b.acc} · HND ${b.hnd} · WGT ${b.wgt} · BST ${b.bst}</div>
+        <button class="abtn" data-mil="${b.secret}">${has?(cur?'Driving it':'Drive it'):'Unlock + drive'}</button></div>`}).join('')+'</div>'+
+      '<div class="ahead">CODES</div><div class="abtns"><button class="abtn" data-x="unlockall">Unlock all 30 codes</button><button class="abtn" data-x="lockall">Re-lock codes</button><button class="abtn" data-x="logout">Turn off admin</button></div>'+
+      '<div class="ainfo">Military rides work on either team. In a match they swap in right away for you; online, others see the new ride next round unless the host allows cheats.</div>'}
+  $('admBody').innerHTML=h+'<div id="admNote" class="ainfo"></div>'}
+function initAdmin(){
+  $('adminBtn').onclick=()=>openAdmin();$('admFab').onclick=()=>toggleAdmin();$('admClose').onclick=()=>closeAdmin();
+  $('admin').addEventListener('click',e=>{if(e.target.id==='admin')closeAdmin()});
+  $('admTabs').addEventListener('click',e=>{const t=e.target.dataset&&e.target.dataset.t;if(t){admTab=t;renderAdmin()}});
+  $('admBody').addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k||!NET.isHost||!HS)return;const raw=e.target.value,v=isNaN(+raw)?raw:+raw;
+    if(k==='len'&&HS.phase==='play')HS.time=Math.max(5,HS.time+(v-HS.settings.len));hostSettings(k,v);admNote('Saved: '+e.target.parentNode.firstChild.textContent,'#9fffbf');if(mode==='lobby')renderLobby()});
+  $('admBody').addEventListener('click',e=>{const d=e.target.dataset;if(!d)return;
+    if(d.a)runAction(d.a);
+    if(d.tp!==undefined){if(d.tp==='r')tpTo(randRoad(),'a random street');else{const s=tpSpots()[+d.tp];if(s)tpTo(roadNear(s[1].x,s[1].y),s[0])}}
+    if(d.c){CH[d.c]=!CH[d.c];if(d.c==='god'&&!CH.god&&mode==='play'){CH._sentGod=false;askCheat({k:'god',on:false})}admNote(CHEAT_LIST.find(c=>c[0]===d.c)[1]+(CH[d.c]?' ON':' off'))}
+    if(d.i){if(mode!=='play')admNote('Start a match first.');else if(!canCheat())admNote('The host has cheats off.','#ff9a9a');else{askCheat({k:'item',item:d.i});admNote('Item granted')}}
+    if(d.mil){const team=me.team==='cop'?'cop':'rob';me.unlocks.add(d.mil);try{localStorage.setItem('pch_unlocks',JSON.stringify([...me.unlocks]))}catch(er){}equipBody(milIndex(team,d.mil));if(mode==='lobby')renderGarage()}
+    if(d.x==='unlockall'){for(const k in SECRETS)me.unlocks.add(k);try{localStorage.setItem('pch_unlocks',JSON.stringify([...me.unlocks]))}catch(er){}if(mode==='lobby')renderGarage();admNote('All 30 codes unlocked')}
+    if(d.x==='lockall'){me.unlocks.clear();try{localStorage.setItem('pch_unlocks','[]')}catch(er){}for(const t of['rob','cop'])me.kits[t]=kitDefault(t);sendKits();admNote('Codes locked again')}
+    if(d.x==='logout'){for(const k in CH)CH[k]=false;setAdmin(false);closeAdmin()}
+    if(d.a||d.c||d.mil||d.x)setTimeout(renderAdmin,0)});
+  adminButtons()}
 // =====================================================================
 //  KEEPALIVE + BACKGROUND TABS
 //  Browsers pause animation in hidden tabs. A tiny worker timer keeps the host's match running

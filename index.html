@@ -102,6 +102,28 @@ button.on{outline:3px solid #fff;outline-offset:2px}
 input[type=range]{padding:0;border:0;background:transparent;accent-color:#ff4fa3;height:28px}
 label b{color:#ffd166;float:right}
 .setnote{font-size:12px;color:#7b67a3;text-align:center;margin-top:14px}
+#admin{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:30;padding:14px;box-sizing:border-box;background:rgba(5,0,15,.6)}
+#admin .acard{background:rgba(16,14,8,.96);border:2px solid #ffb020;border-radius:14px;width:min(640px,100%);max-height:92vh;overflow:auto;padding:16px 18px;box-shadow:0 0 40px rgba(255,176,32,.25)}
+#admin .atop{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+#admin .atop h2{font-family:Bungee,sans-serif;color:#ffb020;margin:0;font-size:22px;flex:1;letter-spacing:.06em}
+#admTabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+#admTabs button,#admClose{font-size:13px;padding:7px 12px;background:#2b2412;color:#ffd98a;box-shadow:none}
+#admTabs button.on{background:#ffb020;color:#1a1200;outline:none}
+#admin .agrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+#admin .arow{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#e9dcc0}
+#admin .arow span{flex:1}#admin .arow select{width:auto;max-width:56%;font-size:13px;padding:6px 8px;border-color:#4a3c17;background:#211a08}
+#admin .ahead{font-family:Bungee,sans-serif;color:#ffb020;font-size:13px;margin:14px 0 6px;letter-spacing:.1em}
+#admin .abtns{display:flex;flex-wrap:wrap;gap:6px}
+#admin .abtn{font-family:Inter,sans-serif;font-weight:800;font-size:12px;padding:8px 10px;background:#2b2412;color:#f4e6c4;box-shadow:none;border:1px solid #4a3c17}
+#admin .abtn.h{border-color:#ff8a00;color:#ffc061}#admin .abtn.on{background:#ffb020;color:#1a1200;outline:none}
+#admin .ainfo{font-size:11px;color:#b9a77d;margin-top:10px;line-height:1.4}
+#admin .mil{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#admin .milc{border:1px solid #4a3c17;border-radius:10px;padding:10px;background:#1c1708;display:flex;flex-direction:column;gap:6px}
+#admin .milc.on{border-color:#ffb020}#admin .milc b{font-family:Bungee,sans-serif;color:#c9d18a}#admin .milc small{color:#cfc2a0;font-size:11px}
+#admin .milst{font-size:10px;color:#9aa36a;font-weight:700}
+#adminBtn{border-color:#ffb020;color:#ffb020}
+#admFab{position:fixed;left:10px;top:10px;z-index:6;display:none;font-size:11px;padding:6px 9px;background:rgba(43,36,18,.85);color:#ffb020;box-shadow:none;border:1px solid #ffb020}
+@media (max-width:520px){#admin .agrid,#admin .mil{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -201,11 +223,18 @@ label b{color:#ffd166;float:right}
     </div>
     <div id="startHint" class="hint"></div>
     <div id="waitHost" class="wait">Waiting for the host to start…</div>
-    <div class="row" style="margin-top:12px"><button id="leave" class="ghost">Leave</button></div>
+    <div class="row" style="margin-top:12px"><button id="leave" class="ghost">Leave</button><button id="adminBtn" class="ghost" style="display:none">ADMIN</button></div>
     <div id="secretBox"><span id="secretCount"></span><a id="secretToggle" title="">···</a>
       <div id="secretPanel"><input id="secretIn" maxlength="12" placeholder="code" autocomplete="off"><button id="secretGo">OK</button><div id="secretMsg"></div></div></div>
   </div>
 </div>
+
+<div id="admin"><div class="acard">
+  <div class="atop"><h2>ADMIN PANEL</h2><button id="admClose">Close</button></div>
+  <div id="admTabs"><button data-t="server">Server</button><button data-t="spawn">Spawns</button><button data-t="cheats">Cheats</button><button data-t="garage">Military</button></div>
+  <div id="admBody"></div>
+</div></div>
+<button id="admFab">ADMIN</button>
 
 <div id="end" class="ov">
   <div class="card">
