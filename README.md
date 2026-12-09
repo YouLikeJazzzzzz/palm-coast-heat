@@ -117,3 +117,7 @@ The same two files (`index.html` and `game.js`) zipped together work as an itch.
 1. Put these files at the top of a GitHub repo.
 2. Go to **Settings → Pages**, set **Source** to *Deploy from a branch*, choose `main` and `/ (root)`, and save.
 3. After a minute or two the game is live at `https://<your-username>.github.io/<repo-name>/`.
+
+## Credits
+
+3D car, tree and prop models: Car Kit, City Kit and Fantasy Town Kit by Kenney (www.kenney.nl), CC0. 3D rendering: three.js (MIT).
